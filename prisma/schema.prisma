@@ -1,0 +1,67 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id          String   @id @default(uuid())
+  email       String   @unique
+  name        String?
+  persona     Persona  @default(STUDENT)
+  energyLevel Int      @default(5) // 1-10
+  tasks       Task[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+enum Persona {
+  STUDENT
+  DEVELOPER
+  WORKER
+  FREELANCER
+}
+
+model Task {
+  id          String         @id @default(uuid())
+  title       String
+  description String?
+  status      TaskStatus     @default(TODO)
+  effortScore Int            // 1-5
+  deadline    DateTime?
+  userId      String
+  user        User           @relation(fields: [userId], references: [id])
+  subtasks    Subtask[]
+  logs        ExecutionLog[]
+  priorityScore Float        @default(0) // Calculated by Decision Engine
+  createdAt   DateTime       @default(now())
+  updatedAt   DateTime       @updatedAt
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+model Subtask {
+  id          String  @id @default(uuid())
+  title       String
+  isCompleted Boolean @default(false)
+  taskId      String
+  task        Task    @relation(fields: [taskId], references: [id])
+}
+
+model ExecutionLog {
+  id        String    @id @default(uuid())
+  taskId    String
+  task      Task      @relation(fields: [taskId], references: [id])
+  startTime DateTime  @default(now())
+  endTime   DateTime?
+}
