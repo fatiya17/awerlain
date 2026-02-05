@@ -57,8 +57,13 @@ export function TwoMinuteStarter({ taskTitle }: StarterModalProps) {
     return (
         <Dialog open={isOpen} onOpenChange={setIsOpen}>
             <DialogTrigger asChild>
-                <Button variant="outline" size="sm" className="rounded-full text-xs">
-                    🚀 2-Min Start
+                <Button
+                    variant="default"
+                    size="default"
+                    className="rounded-xl px-4 h-10 font-medium shadow-sm hover:shadow-md transition-all"
+                >
+                    <Play className="mr-2 h-4 w-4" />
+                    Start Timer
                 </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-md bg-card/95 backdrop-blur-xl border-none shadow-2xl">
