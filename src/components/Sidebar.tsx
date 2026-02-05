@@ -2,109 +2,70 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, Code2, Briefcase, User, LayoutDashboard, Zap, Activity } from "lucide-react";
+import { Layout, Zap, Sun, Settings, LogOut, Lightbulb, Leaf, Home, CirclePlus, ListTodo } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useUserStore } from "@/lib/store";
-import { Button } from "@/components/ui/button";
 
 export function Sidebar() {
     const pathname = usePathname();
-    const { persona, setPersona } = useUserStore();
 
     const routes = [
         {
-            label: "Dashboard",
-            icon: LayoutDashboard,
+            label: "Focus",
+            icon: Home,
             href: "/",
-            color: "text-sky-500",
+        },
+        {
+            label: "Capture",
+            icon: CirclePlus,
+            href: "/capture",
         },
         {
             label: "Tasks",
             icon: ListTodo,
             href: "/tasks",
-            color: "text-violet-500",
         },
         {
-            label: "Focus Mode",
-            icon: Zap,
-            href: "/focus",
-            color: "text-emerald-500",
+            label: "Insights",
+            icon: Lightbulb,
+            href: "/insights",
+        },
+        {
+            label: "Reflection",
+            icon: Leaf,
+            href: "/reflection",
+        },
+        {
+            label: "Profile",
+            icon: Settings,
+            href: "/settings",
         },
     ];
 
     return (
-        <div className="space-y-4 py-4 flex flex-col h-full bg-slate-900 text-white">
-            <div className="px-3 py-2 flex-1">
-                <Link href="/" className="flex items-center pl-3 mb-14">
-                    <div className="relative w-8 h-8 mr-4">
-                        <Activity className="h-8 w-8 text-indigo-500" />
-                    </div>
-                    <h1 className="text-2xl font-bold">
-                        Awerlain
-                    </h1>
-                </Link>
-                <div className="space-y-1">
-                    {routes.map((route) => (
-                        <Link
-                            key={route.href}
-                            href={route.href}
+        <aside className="hidden lg:block fixed left-4 top-1/2 -translate-y-1/2 z-50">
+            <nav className="bg-card/80 backdrop-blur-xl border border-border shadow-lg rounded-full px-3 py-6 flex flex-col items-center gap-7 transition-all duration-300">
+                {routes.map((route) => (
+                    <Link
+                        key={route.href}
+                        href={route.href}
+                        className={cn(
+                            "flex flex-col items-center justify-center transition-all relative group w-12 h-12 rounded-full",
+                            pathname === route.href
+                                ? "text-primary font-medium bg-primary/10"
+                                : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+                        )}
+                        title={route.label}
+                    >
+                        <route.icon
                             className={cn(
-                                "text-sm group flex p-3 w-full justify-start font-medium cursor-pointer hover:text-white hover:bg-white/10 rounded-lg transition",
-                                pathname === route.href ? "text-white bg-white/10" : "text-zinc-400"
+                                "h-6 w-6 transition-transform duration-300",
+                                pathname === route.href ? "scale-110" : "group-hover:scale-110"
                             )}
-                        >
-                            <div className="flex items-center flex-1">
-                                <route.icon className={cn("h-5 w-5 mr-3", route.color)} />
-                                {route.label}
-                            </div>
-                        </Link>
-                    ))}
-                </div>
-            </div>
-            <div className="px-3 py-2">
-                <div className="bg-slate-800 rounded-lg p-4">
-                    <p className="text-xs text-slate-400 mb-2 font-semibold uppercase tracking-wider">
-                        Persona Mode
-                    </p>
-                    <div className="grid grid-cols-2 gap-2">
-                        <Button
-                            variant={persona === 'STUDENT' ? "default" : "secondary"}
-                            size="sm"
-                            onClick={() => setPersona('STUDENT')}
-                            className="text-xs"
-                        >
-                            Student
-                        </Button>
-                        <Button
-                            variant={persona === 'DEVELOPER' ? "default" : "secondary"}
-                            size="sm"
-                            onClick={() => setPersona('DEVELOPER')}
-                            className="text-xs"
-                        >
-                            Dev
-                        </Button>
-                        <Button
-                            variant={persona === 'WORKER' ? "default" : "secondary"}
-                            size="sm"
-                            onClick={() => setPersona('WORKER')}
-                            className="text-xs"
-                        >
-                            Worker
-                        </Button>
-                        <Button
-                            variant={persona === 'FREELANCER' ? "default" : "secondary"}
-                            size="sm"
-                            onClick={() => setPersona('FREELANCER')}
-                            className="text-xs"
-                        >
-                            Free
-                        </Button>
-                    </div>
-                </div>
-            </div>
-        </div>
+                            strokeWidth={pathname === route.href ? 2.5 : 2}
+                        />
+                    </Link>
+                ))}
+            </nav>
+        </aside>
     );
 }
-
-// Missing import fix
-import { ListTodo } from "lucide-react";
