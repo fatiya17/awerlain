@@ -1,4 +1,4 @@
-import { Task, User, Persona } from "@prisma/client";
+import { User, Persona } from "@prisma/client";
 
 // Scoring Weights Interface
 interface ScoringWeights {
@@ -42,7 +42,7 @@ export class DecisionEngine {
      * Calculates the priority score for a task.
      * Higher score = Higher priority.
      */
-    static calculateScore(task: Task, user: User): number {
+    static calculateScore(task: any, user: User): number {
         const weights = PERSONA_WEIGHTS[user.persona];
 
         // 1. Calculate Urgency (Days until deadline)
@@ -90,12 +90,43 @@ export class DecisionEngine {
         if (!userHighEnergy && !taskHighEffort) energyFitScore = 15; // Easy win for tired user
         if (!userHighEnergy && taskHighEffort) energyFitScore = -20; // Avoid burnout
 
+        // 4. Category-Based Scoring (NEW)
+        // DEEP_WORK tasks need high energy and focus time
+        // SHALLOW_WORK tasks are good for low energy
+        // CHORE tasks are neutral
+        let categoryBoost = 0;
+        const taskCategory = task.category || "SHALLOW_WORK";
+
+        if (taskCategory === "DEEP_WORK") {
+            if (userHighEnergy) categoryBoost = 25; // Perfect match
+            else categoryBoost = -15; // Don't do deep work when tired
+        } else if (taskCategory === "SHALLOW_WORK") {
+            if (!userHighEnergy) categoryBoost = 15; // Good for low energy
+            else categoryBoost = 5; // Still okay, just not optimal
+        }
+        // CHORE gets no boost/penalty
+
+        // 5. Time-of-Day Awareness (NEW)
+        // Morning (6-12): Boost DEEP_WORK
+        // Afternoon (12-18): Neutral
+        // Evening (18-24): Boost SHALLOW_WORK
+        let timeBoost = 0;
+        const currentHour = new Date().getHours();
+
+        if (currentHour >= 6 && currentHour < 12 && taskCategory === "DEEP_WORK") {
+            timeBoost = 10; // Morning is for deep work
+        } else if (currentHour >= 18 && taskCategory === "SHALLOW_WORK") {
+            timeBoost = 8; // Evening is for light tasks
+        }
+
         // Final Calculation
         const totalScore =
             (urgencyScore * weights.urgency) +
             (urgencyScore * weights.deadline) + // Deadline modifies urgency impact
             (effortComponent * weights.effort) +
-            (energyFitScore * weights.energyFit);
+            (energyFitScore * weights.energyFit) +
+            categoryBoost +
+            timeBoost;
 
         return parseFloat(totalScore.toFixed(2));
     }
