@@ -52,7 +52,7 @@ export default function SettingsPage() {
     };
 
     return (
-        <div className="max-w-md mx-auto pt-10 px-6 pb-24 space-y-8 animate-in fade-in duration-500">
+        <div className="max-w-2xl mx-auto pt-10 px-6 pb-24 space-y-8 animate-in fade-in duration-500">
             <div className="space-y-2">
                 <h1 className="text-3xl font-bold tracking-tight text-foreground">Identity</h1>
                 <p className="text-muted-foreground">Who are you being today?</p>
