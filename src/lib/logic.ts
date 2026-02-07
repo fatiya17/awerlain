@@ -1,4 +1,5 @@
-import { User, Persona } from "@prisma/client";
+import { User, Task } from "@prisma/client";
+import { Persona } from "./types";
 
 // Scoring Weights Interface
 interface ScoringWeights {
@@ -42,10 +43,10 @@ export class DecisionEngine {
      * Calculates the priority score for a task.
      * Higher score = Higher priority.
      */
-    static calculateScore(task: any, user: User): number {
-        const weights = PERSONA_WEIGHTS[user.persona];
+    static calculateScore(task: Task, user: User): number {
+        const weights = PERSONA_WEIGHTS[user.persona as Persona];
 
-        // 1. Calculate Urgency (Days until deadline)
+        // --- 1. URGENCY (Deadline Proximity) ---
         let urgencyScore = 0;
         if (task.deadline) {
             const now = new Date().getTime();
@@ -53,55 +54,88 @@ export class DecisionEngine {
             const diffDays = (due - now) / (1000 * 3600 * 24);
 
             if (diffDays <= 0) urgencyScore = 100; // Overdue!
-            else if (diffDays <= 1) urgencyScore = 90;
-            else if (diffDays <= 3) urgencyScore = 70;
-            else if (diffDays <= 7) urgencyScore = 40;
+            else if (diffDays <= 1) urgencyScore = 95;
+            else if (diffDays <= 3) urgencyScore = 80;
+            else if (diffDays <= 7) urgencyScore = 60;
+            else if (diffDays <= 14) urgencyScore = 30;
             else urgencyScore = 10;
         } else {
-            // No deadline tasks drift to the bottom unless effort is low
-            urgencyScore = 5;
+            urgencyScore = 15; // Baseline for no-deadline
         }
 
-        // 2. Effort Score (User inputs 1-5, where 5 is Hard)
-        // We want to prioritize quick wins (Low Effort) BUT also Big Rocks (High Effort) depending on strategy.
-        // Standard Strategy: Weighted Shortest Job First (WSJF)ish approach.
-        // For now: Invert effort. Low effort (1) = High Score (5). 
-        // This promotes momentum ("Snowball method").
-        // UNLESS it's a Developer, who might want to tackle Hardest First (Eat the Frog).
+        // --- 2. IMPACT (User Defined or AI Inferred) ---
+        // Impact is 1-10. We scale it to 0-100 relative importance.
+        // High impact tasks (8-10) get massive boost.
+        const impactScore = ((task as any).impact || 5) * 10; // Max 100
 
-        let effortComponent = 0;
-        if (user.persona === 'DEVELOPER') {
-            // Devs might prioritize standard effort 
-            effortComponent = task.effortScore * 10;
-        } else {
-            // Others prefer quick wins
-            effortComponent = (6 - task.effortScore) * 10;
+        // --- 3. STRATEGIC VALUE (Long term gain) ---
+        // Strategic tasks (8-10) prevent "urgent but not important" trap.
+        const strategyScore = ((task as any).strategicValue || 3) * 8; // Max 80
+
+        // --- 4. EFFORT (Penalty/Bonus) ---
+        // High effort tasks usually get a penalty to encourage breakdown, unless user is a "Developer".
+        let effortPenalty = 0;
+        if (user.persona !== 'DEVELOPER') {
+            // If task is too big (Effort > 7), penalize to encourage subtasks
+            if (task.effortScore > 7) effortPenalty = 20;
+            if (task.effortScore > 9) effortPenalty = 40;
         }
 
-        // 3. Energy Fit
-        // If Task Effort matches User Energy, boost it.
-        // High Energy (8-10) should match High Effort (4-5).
-        // Low Energy (1-3) should match Low Effort (1-2).
-        let energyFitScore = 0;
-        const userHighEnergy = user.energyLevel >= 7;
-        const taskHighEffort = task.effortScore >= 4;
+        // --- 7. ENERGY MATCHING ENGINE (Refined) ---
+        // Rule: Match Energy to Task Demand to avoid burnout or boredom.
+        // Levels: Low (1-3), Medium (4-6), High (7-10)
+        let energyMatchBoost = 0;
+        let energyMismatchPenalty = 0;
 
-        if (userHighEnergy && taskHighEffort) energyFitScore = 20; // Flow state candidate
-        if (!userHighEnergy && !taskHighEffort) energyFitScore = 15; // Easy win for tired user
-        if (!userHighEnergy && taskHighEffort) energyFitScore = -20; // Avoid burnout
+        const energyLevel = user.energyLevel;
+        const effort = task.effortScore; // 1-5
+
+        // Define Energy States
+        const isLowEnergy = energyLevel <= 3;
+        const isHighEnergy = energyLevel >= 7;
+        const isMedEnergy = !isLowEnergy && !isHighEnergy;
+
+        // Define Task Demands
+        const isHighDemand = effort >= 4 || task.category === 'DEEP_WORK';
+        const isLowDemand = effort <= 2 || task.category === 'SHALLOW_WORK';
+
+        // 1. HIGH ENERGY SCENARIOS
+        if (isHighEnergy) {
+            if (isHighDemand) {
+                energyMatchBoost = 30; // 🚀 FLOW STATE: Strike while hot!
+            } else if (isLowDemand) {
+                energyMismatchPenalty = 10; // 📉 WASTE: Don't waste peak energy on admin
+            }
+        }
+        // 2. LOW ENERGY SCENARIOS
+        else if (isLowEnergy) {
+            if (isHighDemand) {
+                energyMismatchPenalty = 40; // 🛑 BURNOUT RISK: Avoid hard tasks
+            } else if (isLowDemand) {
+                energyMatchBoost = 20; // ✅ RECOVERY: Do easy tasks to keep momentum
+            }
+        }
+        // 3. MEDIUM ENERGY SCENARIOS
+        else {
+            // Medium energy is flexible, slight boost for medium tasks
+            if (!isHighDemand && !isLowDemand) { // Effort 3
+                energyMatchBoost = 10;
+            }
+        }
+
+        const energyFitScore = energyMatchBoost - energyMismatchPenalty;
 
         // 4. Category-Based Scoring (NEW)
         // DEEP_WORK tasks need high energy and focus time
         // SHALLOW_WORK tasks are good for low energy
-        // CHORE tasks are neutral
-        let categoryBoost = 0;
         const taskCategory = task.category || "SHALLOW_WORK";
+        let categoryBoost = 0;
 
         if (taskCategory === "DEEP_WORK") {
-            if (userHighEnergy) categoryBoost = 25; // Perfect match
+            if (isHighEnergy) categoryBoost = 25; // Perfect match
             else categoryBoost = -15; // Don't do deep work when tired
         } else if (taskCategory === "SHALLOW_WORK") {
-            if (!userHighEnergy) categoryBoost = 15; // Good for low energy
+            if (!isHighEnergy) categoryBoost = 15; // Good for low energy
             else categoryBoost = 5; // Still okay, just not optimal
         }
         // CHORE gets no boost/penalty
@@ -119,14 +153,67 @@ export class DecisionEngine {
             timeBoost = 8; // Evening is for light tasks
         }
 
-        // Final Calculation
-        const totalScore =
+        // 6. Resistance & Behavioral Signals (LAYER 2 - INNOVATION)
+        let behaviorScore = 0;
+
+        // A. Skip Penalty: If skipped often, it loses appeal unless critical
+        /*
+        if (task.skipCount > 0) {
+            behaviorScore -= (task.skipCount * 5); // -5 per skip
+        }
+        */
+
+        // B. Breakdown Bonus: If recently broken down, it's "Ready to Go"
+        // This fights inertia. User did the thinking, now do the doing.
+        /*
+        if (task.isBrokenDown) {
+            behaviorScore += 20;
+        }
+        */
+
+        // C. Resistance Drag: High resistance makes task "heavy"
+        // If resistance is high (>3), we deprioritize it slightly to favor momentum
+        // UNLESS urgency is extreme.
+        /*
+        if (task.resistanceScore > 3) {
+            behaviorScore -= task.resistanceScore * 2;
+        }
+        */
+
+        // --- 5. STALENESS (Anti-Procrastination) ---
+        // If a task is skipped or delayed repeatedly, it creeps up in priority
+        // to force a decision: Do it or Delete it.
+        let stalenessBonus = 0;
+        if ((task as any).lastDelayedAt) {
+            const daysDelayed = (Date.now() - new Date((task as any).lastDelayedAt).getTime()) / (1000 * 3600 * 24);
+            stalenessBonus = Math.min(daysDelayed * 5, 30); // Cap at +30
+        }
+
+        // --- 6. DEPENDENCIES ---
+        // If blocked by another task, this task should drop to 0 effectively.
+        let dependencyPenalty = 0;
+        if ((task as any).dependencyId) {
+            // We assume if dependencyId exists, it's not done (checking isDone requires DB query not avail here)
+            // For now, simple penalty.
+            dependencyPenalty = 50;
+        }
+
+        // --- FINAL CALCULATION ---
+        // We use weighted sum plus explicit bonuses
+        let totalScore =
             (urgencyScore * weights.urgency) +
-            (urgencyScore * weights.deadline) + // Deadline modifies urgency impact
-            (effortComponent * weights.effort) +
-            (energyFitScore * weights.energyFit) +
+            (impactScore * 0.4) + // Impact is 40% of decision
+            (strategyScore * 0.3) + // Strategy is 30%
+            stalenessBonus +
+            energyFitScore +
             categoryBoost +
-            timeBoost;
+            timeBoost +
+            behaviorScore -
+            effortPenalty -
+            dependencyPenalty;
+
+        // Clamp 0-100
+        totalScore = Math.max(0, Math.min(100, totalScore));
 
         return parseFloat(totalScore.toFixed(2));
     }
