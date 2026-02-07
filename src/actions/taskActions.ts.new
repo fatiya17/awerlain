@@ -1,0 +1,26 @@
+
+export async function getTask(taskId: string) {
+    try {
+        const task = await prisma.task.findUnique({
+            where: { id: taskId },
+            include: { subtasks: { orderBy: { title: 'asc' } } }
+        });
+        return task;
+    } catch (error) {
+        console.error("Failed to get task:", error);
+        return null;
+    }
+}
+
+export async function toggleSubtask(subtaskId: string, isCompleted: boolean) {
+    try {
+        await prisma.subtask.update({
+            where: { id: subtaskId },
+            data: { isCompleted }
+        });
+        revalidatePath("/tasks");
+        return { success: true };
+    } catch (error) {
+        return { success: false };
+    }
+}
