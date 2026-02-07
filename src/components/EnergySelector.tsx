@@ -5,8 +5,8 @@ import Image from "next/image";
 import { updateUserEnergy } from "@/actions/userActions";
 import { cn } from "@/lib/utils";
 
-export function EnergySelector({ compact = false }: { compact?: boolean }) {
-    const [energy, setEnergy] = useState(5);
+export function EnergySelector({ compact = false, initialEnergy = 5 }: { compact?: boolean, initialEnergy?: number }) {
+    const [energy, setEnergy] = useState(initialEnergy);
     const [loading, setLoading] = useState(false);
     const [feedback, setFeedback] = useState("");
     const [feedbackImage, setFeedbackImage] = useState("/assets/medium energy.png");
