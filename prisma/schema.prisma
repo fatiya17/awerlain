@@ -6,7 +6,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
 }
 
@@ -14,41 +14,74 @@ model User {
   id          String   @id @default(uuid())
   email       String   @unique
   name        String?
-  persona     Persona  @default(STUDENT)
+  persona     String   @default("STUDENT") // Persona
   energyLevel Int      @default(5) // 1-10
+  dailyExecutionScore Int @default(0) // New for Layer 6
   tasks       Task[]
+  dailyStates UserDailyState[] // Relation to UserDailyState
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 }
 
-enum Persona {
-  STUDENT
-  DEVELOPER
-  WORKER
-  FREELANCER
-}
+// enum Persona {
+//   STUDENT
+//   DEVELOPER
+//   WORKER
+//   FREELANCER
+// }
+
+// enum TaskCategory {
+//   DEEP_WORK    // Tugas Kognitif Berat (Coding, Nulis, Analisis)
+//   SHALLOW_WORK // Tugas Ringan (Email, Chat, Admin)
+//   CHORE        // Tugas Fisik / Rutin
+// }
 
 model Task {
-  id          String         @id @default(uuid())
-  title       String
-  description String?
-  status      TaskStatus     @default(TODO)
-  effortScore Int            // 1-5
-  deadline    DateTime?
-  userId      String
-  user        User           @relation(fields: [userId], references: [id])
-  subtasks    Subtask[]
-  logs        ExecutionLog[]
-  priorityScore Float        @default(0) // Calculated by Decision Engine
-  createdAt   DateTime       @default(now())
-  updatedAt   DateTime       @updatedAt
+  id            String         @id @default(uuid())
+  title         String
+  description   String?
+  status        String     @default("TODO") // TaskStatus
+  effortScore   Int            // 1-5
+  deadline      DateTime?
+  
+  // New Field for Layer 2
+  category      String   @default("SHALLOW_WORK") // TaskCategory
+  
+  userId        String
+  user          User           @relation(fields: [userId], references: [id])
+  
+  subtasks      Subtask[]
+  logs          ExecutionLog[]
+  focusSessions FocusSession[] // Relation to FocusSession
+  skips         SkipLog[]      // Relation to SkipLog
+  
+  priorityScore Float          @default(0)
+  resistanceScore Float        @default(0) // Adaptive difficulty score
+  skipCount     Int            @default(0) // Behavioral signal
+  
+  // Layer 3: Atomic Breakdown
+  isBrokenDown  Boolean        @default(false) // Atomic status
+  energyCost    Int            @default(0) // 1-10 Estimated energy drain
+  
+  // New Priority Scoring Fields
+  impact        Int            @default(0) // 1-10 (User Input or AI Inferred)
+  strategicValue Int           @default(0) // 1-10 (Long term value)
+  lastDelayedAt DateTime?      // Track staleness
+
+  // Dependencies
+  dependencyId  String?
+  dependency    Task?          @relation("TaskDependency", fields: [dependencyId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  blocking      Task[]         @relation("TaskDependency")
+
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
 }
 
-enum TaskStatus {
-  TODO
-  IN_PROGRESS
-  DONE
-}
+// enum TaskStatus {
+//   TODO
+//   IN_PROGRESS
+//   DONE
+// }
 
 model Subtask {
   id          String  @id @default(uuid())
@@ -64,4 +97,47 @@ model ExecutionLog {
   task      Task      @relation(fields: [taskId], references: [id])
   startTime DateTime  @default(now())
   endTime   DateTime?
+}
+
+// LEVEL 6: EXECUTION OS MODELS
+
+
+
+model UserDailyState {
+  id          String   @id @default(uuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id])
+  date        DateTime @default(now()) // Should be unique per user per day usually
+  energyLevel String   // LOW, MEDIUM, HIGH
+  source      String   // MANUAL, INFERRED
+  
+  createdAt   DateTime @default(now())
+}
+
+model FocusSession {
+  id          String   @id @default(uuid())
+  task        Task     @relation(fields: [taskId], references: [id])
+  taskId      String
+  startTime   DateTime @default(now())
+  endTime     DateTime?
+  duration    Int?     // in seconds
+  isCompleted Boolean  @default(false)
+  interrupted Boolean  @default(false)
+  
+  // Energy Tracking
+  energyLevelBefore Int?
+  energyLevelAfter  Int?
+  
+  createdAt   DateTime @default(now())
+}
+
+model SkipLog {
+  id        String   @id @default(uuid())
+  task      Task     @relation(fields: [taskId], references: [id])
+  taskId    String
+  subtaskId String?
+  reason    String   // "too_hard", "unclear", "not_now", "missing_resource"
+  context   String?  // Optional user note
+  
+  createdAt DateTime @default(now())
 }
