@@ -2,7 +2,7 @@
 
 import { prisma } from "@/lib/db";
 import { DecisionEngine } from "@/lib/logic";
-import { Persona } from "@prisma/client";
+import { Persona } from "@/lib/types";
 import { revalidatePath } from "next/cache";
 
 export async function updateUserPersona(userId: string, newPersona: Persona) {
@@ -40,6 +40,9 @@ export async function updateUserPersona(userId: string, newPersona: Persona) {
 }
 
 export async function getUser(userId: string) {
+    if (userId === "demo-user" || userId === "demo") {
+        return await prisma.user.findFirst();
+    }
     return await prisma.user.findUnique({
         where: { id: userId }
     });
@@ -72,9 +75,14 @@ export async function updateUserEnergy(userId: string, energyLevel: number) {
             });
         }
 
-        revalidatePath("/");
+        try {
+            revalidatePath("/");
+        } catch (err) {
+            // Ignored in script context
+        }
         return { success: true };
     } catch (e) {
+        console.error("updateUserEnergy failed:", e);
         return { success: false };
     }
 }
