@@ -4,32 +4,32 @@ import { useState, useEffect } from "react";
 import { User, Briefcase, Code2, GraduationCap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getUser, updateUserPersona } from "@/actions/userActions";
-import { Persona } from "@prisma/client"; // generated types
+import { Persona } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const PERSONAS = [
     {
-        id: "STUDENT",
-        label: "Student",
-        icon: GraduationCap,
-        description: "Focus on deadlines & exams. High urgency."
-    },
-    {
-        id: "WORKER",
-        label: "Professional",
-        icon: Briefcase,
-        description: "Focus on meetings & deliverables."
-    },
-    {
-        id: "DEVELOPER",
-        label: "Developer",
+        id: Persona.DEVELOPER,
+        label: "Software Developer",
         icon: Code2,
-        description: "Focus on deep work & flow state."
+        description: "Optimized for deep work, complexity management, and flow state."
+    },
+    {
+        id: Persona.WORKER,
+        label: "Knowledge Worker",
+        icon: Briefcase,
+        description: "Balanced for meetings, emails, and project management."
+    },
+    {
+        id: Persona.FREELANCER,
+        label: "Freelancer / Creator",
+        icon: GraduationCap, // Placeholder icon
+        description: "Focus on deadlines, client deliverables, and flexibility."
     }
 ];
 
 export default function SettingsPage() {
-    const [currentPersona, setCurrentPersona] = useState<Persona>("STUDENT");
+    const [currentPersona, setCurrentPersona] = useState<Persona>(Persona.STUDENT);
     const [loading, setLoading] = useState(false);
     const userId = "demo-user-id"; // In real app, get from auth
 
