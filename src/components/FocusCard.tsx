@@ -1,15 +1,20 @@
 "use client";
-
 import { useState, useEffect } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Check, ArrowRight, SquarePen, ScrollText, Wind, Battery, Zap, Brain, Compass, Activity, Wand2, Timer, TrendingUp } from "lucide-react";
+import { Check, ArrowRight, SquarePen, ScrollText, Wind, Battery, Zap, Brain, Compass, Activity, Wand2, Timer, TrendingUp, FileText } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { ActionStarter } from "@/components/ActionStarter";
-import { EnergySelector } from "@/components/EnergySelector";
+
+import { EnergyPicker } from "@/components/EnergyPicker";
 import { MomentumTracker } from "@/components/MomentumTracker";
+import { AtomicStepList } from "@/components/AtomicStepList";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { PriorityBadge } from "@/components/PriorityBadge";
 import { ExecutionMode } from "@/components/ExecutionMode"; // Layer 6 Integration
-import { getTopTask, completeTask, getRecentDrafts } from "@/actions/taskActions";
+import { SkipController } from "@/components/SkipController";
+import { getTopTask, completeTask, getRecentDrafts, getTask, toggleSubtask, logSkip } from "@/actions/taskActions";
 import { getTodayCompletedCount } from "@/actions/reflectionActions";
 
 // Definisi tipe lokal agar tidak perlu import @prisma/client di komponen client
@@ -21,9 +26,18 @@ interface Task {
     effortScore: number;
     deadline: Date | null;
     status: string;
+    subtasks?: { id: string; title: string; isCompleted: boolean }[];
+    category?: string; // Add Category
+    energyCost?: number; // Add Energy Cost (Real Data)
+    isBrokenDown?: boolean; // Layer 3
 }
 
-export function FocusCard() {
+export function FocusCard({ initialEnergy = 5, userName = "User" }: { initialEnergy?: number, userName?: string }) {
+    const router = useRouter();
+    const searchParams = useSearchParams();
+    const taskIdParam = searchParams.get("taskId");
+    const focusParam = searchParams.get("focus");
+
     const [complete, setComplete] = useState(false);
     const [task, setTask] = useState<Task | null>(null);
     const [loading, setLoading] = useState(true);
@@ -31,12 +45,62 @@ export function FocusCard() {
     const [reasoning, setReasoning] = useState("Top Priority");
     const [recentDrafts, setRecentDrafts] = useState<Task[]>([]);
     const [isFocusMode, setIsFocusMode] = useState(false);
+    const [energyLevel, setEnergyLevel] = useState(initialEnergy);
+
+    // Energy Gate State
+    const [showEnergyWarning, setShowEnergyWarning] = useState(false);
+    const [showBreakdownWarning, setShowBreakdownWarning] = useState(false);
+
+    const [showSkipModal, setShowSkipModal] = useState(false);
+    const [pendingTask, setPendingTask] = useState<Task | null>(null);
 
     useEffect(() => {
         loadTopTask();
         loadCompletedCount();
         loadRecentDrafts();
-    }, []);
+
+        if (focusParam === "true") {
+            setIsFocusMode(true);
+        }
+    }, [taskIdParam, focusParam]); // Reload if URL changes
+
+    const handleStartFocus = (targetTask: Task | null) => {
+        const taskToCheck = targetTask || task;
+        if (!taskToCheck) return;
+
+        // 1. Atomic Breakdown Check (Layer 3)
+        // Rule: If Effort > 3 (Hard) and NOT broken down, require it.
+        if (taskToCheck.effortScore > 3 && !taskToCheck.isBrokenDown) {
+            setPendingTask(taskToCheck);
+            setShowBreakdownWarning(true);
+            return;
+        }
+
+        // 2. Energy Mismatch Check (Layer 6)
+        // Rule: If Energy is LOW (<=3) and Task is HIGH EFFORT (>=4) or DEEP WORK
+        const isLowEnergy = energyLevel <= 3;
+        const isHighDemand = taskToCheck.effortScore >= 4 || taskToCheck.category === 'DEEP_WORK';
+
+        if (isLowEnergy && isHighDemand) {
+            setPendingTask(taskToCheck);
+            setShowEnergyWarning(true);
+        } else {
+            // Safe to proceed
+            if (targetTask) setTask(targetTask);
+            setIsFocusMode(true);
+        }
+    };
+
+    const confirmFocus = () => {
+        if (pendingTask) setTask(pendingTask);
+        setShowEnergyWarning(false);
+        setIsFocusMode(true);
+    };
+
+    const cancelFocus = () => {
+        setShowEnergyWarning(false);
+        setPendingTask(null);
+    };
 
     const loadRecentDrafts = async () => {
         const drafts = await getRecentDrafts();
@@ -49,13 +113,33 @@ export function FocusCard() {
     };
 
     const loadTopTask = async () => {
+        setLoading(true);
         try {
-            const result = await getTopTask();
-            if (result && result.task) {
-                setTask(result.task as unknown as Task);
-                setReasoning(result.reasoning || "Top Priority");
+            // Logic: If taskId is in URL, fetch that specific task.
+            // Otherwise, fetch the calculated Top Task.
+            if (taskIdParam) {
+                const specificTask = await getTask(taskIdParam);
+                if (specificTask) {
+                    setTask(specificTask as unknown as Task);
+                    setReasoning("Selected Task");
+                } else {
+                    // Fallback if ID invalid
+                    const result = await getTopTask();
+                    if (result && result.task) {
+                        setTask(result.task as unknown as Task);
+                        setReasoning(result.reasoning || "Top Priority");
+                    } else {
+                        setTask(null);
+                    }
+                }
             } else {
-                setTask(null);
+                const result = await getTopTask();
+                if (result && result.task) {
+                    setTask(result.task as unknown as Task);
+                    setReasoning(result.reasoning || "Top Priority");
+                } else {
+                    setTask(null);
+                }
             }
         } catch (e) {
             console.error("Failed to load task", e);
@@ -70,10 +154,32 @@ export function FocusCard() {
             await completeTask(task.id);
             setTimeout(() => {
                 setComplete(false);
-                setTask(null);
-                loadTopTask(); // Load task berikutnya
-                loadCompletedCount(); // Update momentum
+                if (taskIdParam) {
+                    router.push("/tasks");
+                } else {
+                    setTask(null);
+                    loadTopTask(); // Load task berikutnya
+                    loadCompletedCount(); // Update momentum
+                }
             }, 2000);
+        }
+    };
+
+    const handleSkip = async (reason: string) => {
+        if (task) {
+            await logSkip(task.id, null, reason);
+            setTask(null);
+            setIsFocusMode(false);
+            setLoading(true);
+
+            // Force Dashboard View (Clear URL params)
+            router.push("/");
+
+            // Reload data for the dashboard (Top Task calculation)
+            await loadTopTask();
+            loadCompletedCount();
+
+            setLoading(false);
         }
     };
 
@@ -99,18 +205,85 @@ export function FocusCard() {
         );
     }
 
+    // WARNING DIALOG (Atomic Breakdown Required - Layer 3)
+    if (showBreakdownWarning && pendingTask) {
+        return (
+            <div className="flex flex-col items-center justify-center h-[60vh] max-w-md mx-auto px-6 text-center animate-in zoom-in-95 duration-300">
+                <div className="bg-purple-500/10 p-4 rounded-full mb-4 ring-1 ring-purple-500/20">
+                    <Brain className="h-10 w-10 text-purple-500" />
+                </div>
+                <h2 className="text-xl font-bold text-foreground mb-2">Task is too "Mental"</h2>
+                <p className="text-muted-foreground mb-6 text-sm">
+                    This task has an effort of <span className="text-purple-500 font-semibold">{pendingTask.effortScore}/5</span>.
+                    Large tasks often cause procrastination. Break it into atomic steps first?
+                </p>
+
+                <div className="grid gap-3 w-full">
+                    <Button
+                        onClick={() => {
+                            setTask(pendingTask);
+                            setShowBreakdownWarning(false);
+                            // We don't setIsFocusMode here, we just show the card with AtomicStepList
+                        }}
+                        className="w-full bg-purple-600 hover:bg-purple-700 text-white rounded-2xl h-12"
+                    >
+                        Break it Down (AI)
+                    </Button>
+                    <Button onClick={() => setShowBreakdownWarning(false)} variant="ghost" className="w-full rounded-2xl">
+                        I'll do it later
+                    </Button>
+                </div>
+            </div>
+        );
+    }
+
+    // WARNING DIALOG (Energy Mismatch)
+    if (showEnergyWarning) {
+        return (
+            <div className="flex flex-col items-center justify-center h-[60vh] max-w-md mx-auto px-6 text-center animate-in zoom-in-95 duration-300">
+                <div className="bg-orange-500/10 p-4 rounded-full mb-4 ring-1 ring-orange-500/20">
+                    <Battery className="h-10 w-10 text-orange-500" />
+                </div>
+                <h2 className="text-xl font-bold text-foreground mb-2">Energy Mismatch Detected</h2>
+                <p className="text-muted-foreground mb-6 text-sm">
+                    This task requires <span className="text-orange-500 font-semibold">High Focus</span>, but your energy is currently <span className="text-slate-500 font-semibold">Low</span>.
+                </p>
+
+                <div className="grid gap-3 w-full">
+                    <Button onClick={confirmFocus} variant="destructive" className="w-full bg-orange-600 hover:bg-orange-700 text-white">
+                        Do It Anyway (Force Focus)
+                    </Button>
+                    <Button onClick={cancelFocus} variant="outline" className="w-full">
+                        Pick a Low Energy Task
+                    </Button>
+                </div>
+            </div>
+        );
+    }
+
     // TAMPILAN DASHBOARD (Default / Feature Showcase)
     if (!isFocusMode || !task) {
         return (
             <div className="flex flex-col max-w-2xl mx-auto px-6 pt-6 pb-24 animate-in fade-in zoom-in duration-700 w-full h-full min-h-[80vh]">
 
-                {/* Header Greeting */}
+                {/* Header Greeting & Energy Picker */}
                 <div className="flex justify-between items-center mb-6">
                     <div>
                         <h2 className="text-xl font-bold text-foreground tracking-tight">Adaptive Productivity</h2>
                         <p className="text-xs text-muted-foreground">Focus on what matters</p>
                     </div>
+                    {/* Energy Picker (Top Right) */}
+                    <div className="hidden md:block">
+                        <EnergyPicker currentEnergy={energyLevel} onEnergyChange={setEnergyLevel} compact />
+                    </div>
                 </div>
+
+                {/* Mobile Energy Picker (Visible only on small screens) */}
+                <div className="md:hidden w-full mb-6 flex justify-center">
+                    <EnergyPicker currentEnergy={energyLevel} onEnergyChange={setEnergyLevel} />
+                </div>
+
+                {/* Energy Monitor removed as per user request */}
 
                 {/* 1. TOP HERO ACTIONS (CapCut-style Big Buttons) */}
                 <div className="grid grid-cols-2 gap-4 mb-8">
@@ -130,7 +303,7 @@ export function FocusCard() {
 
                     {/* Focus Button (Secondary/Gradient) */}
                     <button
-                        onClick={() => setIsFocusMode(true)}
+                        onClick={() => handleStartFocus(task)}
                         className="group relative overflow-hidden rounded-3xl bg-secondary/80 p-6 flex flex-col justify-between h-36 border border-white/10 shadow-lg hover:bg-secondary transition-colors text-left"
                     >
                         <div className="absolute top-0 right-0 p-4 opacity-5">
@@ -152,16 +325,13 @@ export function FocusCard() {
                         <h3 className="text-sm font-semibold text-foreground">Recent Drafts</h3>
                         <ArrowRight className="w-4 h-4 text-muted-foreground opacity-50" />
                     </div>
-                    <div className="grid grid-cols-3 gap-3 w-full md:flex md:gap-4">
+                    <div className="grid grid-cols-3 md:grid-cols-6 gap-3 w-full">
                         {/* Real Drafts */}
                         {recentDrafts.map((draft) => (
                             <div
                                 key={draft.id}
-                                onClick={() => {
-                                    setTask(draft);
-                                    setIsFocusMode(true);
-                                }}
-                                className="w-full aspect-square md:w-24 md:h-24 bg-secondary/40 rounded-2xl border border-border/50 flex flex-col items-center justify-center gap-2 hover:bg-secondary/60 transition-colors cursor-pointer group"
+                                onClick={() => handleStartFocus(draft)}
+                                className="w-full aspect-square bg-secondary/40 rounded-2xl border border-border/50 flex flex-col items-center justify-center gap-2 hover:bg-secondary/60 transition-colors cursor-pointer group"
                             >
                                 <div className="w-8 h-8 rounded-full bg-secondary flex items-center justify-center group-hover:bg-background transition-colors shadow-sm">
                                     <SquarePen className="w-4 h-4 text-purple-600" />
@@ -173,7 +343,7 @@ export function FocusCard() {
                         ))}
 
                         {/* New Draft Button */}
-                        <Link href="/capture" className="w-full aspect-square md:w-24 md:h-24 bg-dashed border-2 border-border/50 rounded-2xl flex flex-col items-center justify-center gap-2 opacity-60 hover:opacity-100 transition-opacity cursor-pointer hover:bg-muted/50">
+                        <Link href="/capture" className="w-full aspect-square bg-dashed border-2 border-border/50 rounded-2xl flex flex-col items-center justify-center gap-2 opacity-60 hover:opacity-100 transition-opacity cursor-pointer hover:bg-muted/50">
                             <div className="w-6 h-6 rounded-full bg-muted flex items-center justify-center">
                                 <ScrollText className="w-3 h-3 text-muted-foreground" />
                             </div>
@@ -239,6 +409,25 @@ export function FocusCard() {
         );
     }
 
+    const nextStep = task.subtasks?.find(st => !st.isCompleted);
+
+    const handleSubtaskComplete = async (subtaskId: string) => {
+        // Optimistic Update
+        if (task.subtasks) {
+            const updatedSubtasks = task.subtasks.map(st =>
+                st.id === subtaskId ? { ...st, isCompleted: true } : st
+            );
+            setTask({ ...task, subtasks: updatedSubtasks });
+        }
+
+        // Server Action
+        await toggleSubtask(subtaskId, true);
+
+        // Refresh to ensure sync
+        loadTopTask();
+        loadCompletedCount();
+    };
+
     // TAMPILAN FOKUS UTAMA (Ada Tugas)
     return (
         <div className="flex flex-col h-full justify-center max-w-2xl mx-auto px-4 w-full pt-10 pb-24">
@@ -247,7 +436,7 @@ export function FocusCard() {
             <div className="mb-6 animate-in fade-in slide-in-from-bottom-4 duration-700">
                 <div className="flex items-start justify-between mb-6 relative">
                     <div className="scale-65 origin-top-left -ml-2 -mt-2">
-                        <EnergySelector compact={true} />
+                        {/* Energy Selector removed */}
                     </div>
 
                     {/* Exit Focus Mode Button */}
@@ -284,14 +473,69 @@ export function FocusCard() {
             <div className="bg-card border border-border/50 shadow-sm rounded-3xl p-6 space-y-5 relative overflow-hidden group hover:shadow-md transition-all duration-300">
                 <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-transparent via-primary/20 to-transparent" />
 
-                {/* Priority Score & Effort */}
-                <div className="flex justify-between items-center">
-                    <span className="flex items-center text-sm font-medium text-muted-foreground bg-secondary/50 px-3 py-1.5 rounded-full border border-border/50">
-                        ⭐ {reasoning}
-                    </span>
-                    <span className="uppercase tracking-widest text-[10px] bg-secondary px-2.5 py-1 rounded-md text-muted-foreground">
-                        Effort: {task.effortScore}/5
-                    </span>
+                {/* Priority Score & Smart Attributes */}
+                <div className="flex flex-wrap justify-between items-start gap-4">
+                    {/* Reason / Category Badge */}
+                    <div className="flex flex-wrap items-center gap-2">
+                        <div className="group flex items-center text-sm font-medium text-muted-foreground bg-secondary/50 px-3 py-1.5 rounded-full border border-border/50 cursor-help transition-all duration-300 max-w-[2.5rem] hover:max-w-[20rem] md:max-w-none overflow-hidden whitespace-nowrap">
+                            <span className="mr-2 flex-shrink-0">⭐</span>
+                            <span className="opacity-0 group-hover:opacity-100 md:opacity-100 transition-opacity duration-300">{reasoning}</span>
+                        </div>
+
+                        {/* CATEGORY ICON */}
+                        <TooltipProvider>
+                            <Tooltip>
+                                <TooltipTrigger asChild>
+                                    <div className={cn("p-2 rounded-full border transition-colors cursor-help bg-secondary/50 border-border/50")}>
+                                        {task.category === 'DEEP_WORK' ? <Brain className="w-4 h-4 text-purple-500" /> :
+                                            task.category === 'SHALLOW_WORK' ? <Zap className="w-4 h-4 text-amber-500" /> :
+                                                <FileText className="w-4 h-4 text-slate-500" />}
+                                    </div>
+                                </TooltipTrigger>
+                                <TooltipContent>
+                                    <p>{task.category === 'DEEP_WORK' ? "Deep Work" : task.category === 'SHALLOW_WORK' ? "Quick Task" : "Admin/Chore"}</p>
+                                </TooltipContent>
+                            </Tooltip>
+                        </TooltipProvider>
+
+                        {/* DEADLINE BADGE */}
+                        {task.deadline && (() => {
+                            const now = new Date();
+                            const due = new Date(task.deadline);
+                            const diffTime = due.getTime() - now.getTime();
+                            const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+
+                            let label = due.toLocaleDateString();
+                            let iconClass = "text-muted-foreground";
+
+                            if (diffDays < 0) { label = "Overdue"; iconClass = "text-red-500"; }
+                            else if (diffDays === 0) { label = "Due Today"; iconClass = "text-orange-500"; }
+                            else if (diffDays === 1) { label = "Due Tomorrow"; iconClass = "text-amber-500"; }
+                            else if (diffDays <= 7) { label = `Due in ${diffDays} days`; iconClass = "text-blue-500"; }
+
+                            return (
+                                <TooltipProvider>
+                                    <Tooltip>
+                                        <TooltipTrigger asChild>
+                                            <div className={cn("p-2 rounded-full border transition-colors cursor-help bg-secondary/50 border-border/50")}>
+                                                <Timer className={cn("w-4 h-4", iconClass)} />
+                                            </div>
+                                        </TooltipTrigger>
+                                        <TooltipContent>
+                                            <p>{label}</p>
+                                        </TooltipContent>
+                                    </Tooltip>
+                                </TooltipProvider>
+                            );
+                        })()}
+
+                        {/* PRIORITY / IMPACT BADGE */}
+                        {task.priorityScore > 30 && (
+                            <PriorityBadge score={task.priorityScore} />
+                        )}
+                    </div>
+
+                    {/* Energy Battery Visualization removed */}
                 </div>
 
                 {/* 2-Minute Starter - More Prominent */}
@@ -299,10 +543,42 @@ export function FocusCard() {
                     <div className="flex items-center justify-between">
                         <div className="flex-1">
                             <p className="text-xs text-muted-foreground uppercase tracking-wider mb-1">Quick Start</p>
-                            <p className="text-sm font-medium text-foreground">Beat procrastination in 2 minutes</p>
+                            <p className="text-sm font-medium text-foreground">
+                                {nextStep ? `Next: ${nextStep.title}` : "Beat procrastination in 2 minutes"}
+                            </p>
                         </div>
-                        <ActionStarter taskTitle={task.title} />
+                        <ActionStarter
+                            taskTitle={task.title}
+                            suggestedStep={nextStep?.title}
+                            subtaskId={nextStep?.id}
+                            onSubtaskComplete={handleSubtaskComplete}
+                        />
                     </div>
+                </div>
+
+                {/* Action Buttons - Smaller */}
+                {!task.isBrokenDown && task.effortScore > 3 && (
+                    <div className="bg-purple-500/5 border border-purple-500/10 rounded-2xl p-4 flex items-center justify-between group/breakdown cursor-pointer hover:bg-purple-500/10 transition-all" onClick={() => setShowBreakdownWarning(true)}>
+                        <div className="flex items-center gap-3">
+                            <Wand2 className="w-5 h-5 text-purple-500" />
+                            <div className="text-left">
+                                <p className="text-xs font-bold text-purple-500 uppercase tracking-tight">Strategy</p>
+                                <p className="text-sm text-foreground/80">Break down this large task</p>
+                            </div>
+                        </div>
+                        <ArrowRight className="w-4 h-4 text-purple-500 transition-transform group-hover/breakdown:translate-x-1" />
+                    </div>
+                )}
+
+                {/* Atomic Step List (Layer 3) */}
+                <div className="mt-2">
+                    <AtomicStepList
+                        taskId={task.id}
+                        taskTitle={task.title}
+                        initialSteps={task.subtasks || []}
+                        isBrokenDown={task.isBrokenDown || false}
+                        onUpdate={loadTopTask}
+                    />
                 </div>
 
                 {/* Action Buttons - Smaller */}
@@ -319,11 +595,22 @@ export function FocusCard() {
                         variant="ghost"
                         size="sm"
                         className="w-full rounded-xl text-muted-foreground hover:text-foreground h-10"
+                        onClick={() => setShowSkipModal(true)}
                     >
                         Skip for Now <ArrowRight className="ml-2 h-4 w-4" />
                     </Button>
                 </div>
             </div>
+
+
+            <SkipController
+                isOpen={showSkipModal}
+                onClose={() => setShowSkipModal(false)}
+                onConfirm={(reason) => {
+                    handleSkip(reason);
+                    setShowSkipModal(false);
+                }}
+            />
 
         </div>
     );
