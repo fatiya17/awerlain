@@ -19,24 +19,28 @@ export function TwoMinuteStarter({ taskTitle }: StarterModalProps) {
     const [loading, setLoading] = useState(false);
 
     useEffect(() => {
-        if (isOpen && !microStep) {
+        if (isOpen && !microStep && !loading) {
             setLoading(true);
             getMicroStep(taskTitle).then(step => {
                 setMicroStep(step);
                 setLoading(false);
             });
         }
-    }, [isOpen, taskTitle]); // Removed microStep from dependency to avoid loop if empty
+    }, [isOpen, taskTitle, microStep, loading]);
 
     useEffect(() => {
         let interval: NodeJS.Timeout;
         if (isActive && timer > 0) {
             interval = setInterval(() => {
-                setTimer((time) => time - 1);
+                setTimer((prev) => {
+                    if (prev <= 1) {
+                        setIsActive(false);
+                        setIsFinished(true);
+                        return 0;
+                    }
+                    return prev - 1;
+                });
             }, 1000);
-        } else if (timer === 0) {
-            setIsActive(false);
-            setIsFinished(true);
         }
         return () => clearInterval(interval);
     }, [isActive, timer]);
