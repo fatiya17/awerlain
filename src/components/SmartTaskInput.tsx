@@ -5,10 +5,22 @@ import { Button } from "@/components/ui/button";
 import { Sparkles, ArrowRight, Loader2 } from "lucide-react";
 import { processTaskInput } from "@/actions/taskActions";
 
+interface Subtask {
+    title: string;
+}
+
+interface TaskResult {
+    title: string;
+    description: string;
+    effortScore: number;
+    deadline?: string;
+    subtasks?: (string | Subtask)[];
+}
+
 export function SmartTaskInput() {
     const [input, setInput] = useState("");
     const [isLoading, setIsLoading] = useState(false);
-    const [lastResult, setLastResult] = useState<any>(null);
+    const [lastResult, setLastResult] = useState<TaskResult | null>(null);
 
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
