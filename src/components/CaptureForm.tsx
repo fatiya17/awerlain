@@ -88,7 +88,7 @@ export function CaptureForm() {
                     energyLevel: energyLevel
                 };
 
-                await processTaskInput(input, "demo-user", overrides);
+                await processTaskInput(input, overrides);
             }
 
             // RESET
