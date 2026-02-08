@@ -167,7 +167,7 @@ export function ExecutionMode({ task, onExit, onComplete }: ExecutionModeProps) 
     }
 
     return (
-        <div className="fixed inset-0 z-50 bg-background flex flex-col">
+        <div className="fixed inset-0 z-[100] bg-background flex flex-col">
             {/* Minimal Header */}
             <header className="px-6 py-6 flex justify-between items-center relative z-10">
                 <div className="flex items-center gap-2 text-muted-foreground/50 hover:text-muted-foreground transition-colors cursor-default">
@@ -222,6 +222,7 @@ export function ExecutionMode({ task, onExit, onComplete }: ExecutionModeProps) 
 
                 <SkipController
                     isOpen={showSkipModal}
+                    taskId={task.id}
                     onClose={() => setShowSkipModal(false)}
                     onConfirm={(reason) => {
                         handleSkipStep(reason);
