@@ -2,7 +2,9 @@
 
 import { useState } from "react";
 import { Circle, Play, CheckCircle2, ChevronDown, ChevronUp, Pencil, Trash2, Plus, X, Save, Brain, Zap, FileText, Calendar } from "lucide-react";
-import { toggleSubtask, updateTask, addSubtask, deleteSubtask, updateSubtaskTitle } from "@/actions/taskActions";
+import { toggleSubtask, updateTask, addSubtask, deleteSubtask, updateSubtaskTitle, deleteTask } from "@/actions/taskActions";
+import { useToast } from "@/hooks/use-toast";
+import { DeleteTaskButton } from "@/components/DeleteTaskButton";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { Input } from "@/components/ui/input";
@@ -13,6 +15,7 @@ interface TaskItemProps {
 }
 
 export function TaskItem({ task }: TaskItemProps) {
+    const { toast } = useToast();
     const [expanded, setExpanded] = useState(false);
     const [isEditing, setIsEditing] = useState(false);
     const [subtasks, setSubtasks] = useState(task.subtasks || []);
@@ -129,6 +132,9 @@ export function TaskItem({ task }: TaskItemProps) {
                     >
                         <Pencil className="w-3.5 h-3.5" />
                     </button>
+                    {/* Delete Button with Toast Confirmation */}
+                    <DeleteTaskButton taskId={task.id} taskTitle={task.title} />
+
                     <Link href={`/?taskId=${task.id}&focus=true`} className="transition-opacity flex">
                         <button className="bg-primary/10 text-primary hover:bg-primary hover:text-primary-foreground h-7 px-3 rounded-full text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap active:scale-95 transition-all shadow-sm shadow-primary/5">
                             <Play className="w-3 h-3 fill-current" /> <span className="hidden sm:inline">Focus</span>
