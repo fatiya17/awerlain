@@ -36,12 +36,11 @@ export default function MomentumPage() {
     const handleStartSprint = async () => {
         setStartingSprint(true);
         try {
-            // Find top task to sprint on
-            const topTask = await getTopTask();
-            if (topTask) {
-                // Redirect to tasks page where 2-minute starter lives
-                // ideally we passed a query param to auto-open the starter, but for now simple redirect
-                router.push("/tasks");
+            const result = await getTopTask();
+            if (result && result.task) {
+                // Redirect to Dashboard (Root) in Focus Mode
+                // logic: ?taskId=...&focus=true
+                router.push(`/?taskId=${result.task.id}&focus=true`);
             } else {
                 router.push("/capture"); // No tasks? Go capture one.
             }

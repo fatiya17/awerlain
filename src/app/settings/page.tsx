@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { getUser, updateUserPersona } from "@/actions/userActions";
 import { Persona } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { useToast } from "@/hooks/use-toast";
+import { PERSONA_CONFIGS } from "@/lib/logic";
 
 const PERSONAS = [
     {
@@ -29,6 +31,7 @@ const PERSONAS = [
 ];
 
 export default function SettingsPage() {
+    const { toast } = useToast();
     const [currentPersona, setCurrentPersona] = useState<Persona>(Persona.STUDENT);
     const [loading, setLoading] = useState(false);
     const userId = "demo-user-id"; // In real app, get from auth
@@ -41,10 +44,14 @@ export default function SettingsPage() {
 
     const handlePersonaChange = async (persona: Persona) => {
         setLoading(true);
-        // We assume we have a demo user ID for MVP
-        // In a real app, we'd fetch the User object first.
+
+        toast({
+            title: `Identity Updated: ${PERSONA_CONFIGS[persona].label}`,
+            description: "Your productivity engine has been recalibrated.",
+        });
+
         const demoUser = await getUser("demo-user");
-        const id = demoUser?.id || "demo-id"; // Fallback if no db setup yet
+        const id = demoUser?.id || "demo-id";
 
         await updateUserPersona(id, persona);
         setCurrentPersona(persona);

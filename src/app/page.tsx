@@ -13,7 +13,11 @@ export default async function Home() {
   return (
     <div className="min-h-screen flex flex-col">
       <Suspense fallback={<div className="flex justify-center items-center h-screen">Loading...</div>}>
-        <FocusCard initialEnergy={user?.energyLevel || 5} userName={user?.name || "Guest"} />
+        <FocusCard
+          initialEnergy={user?.energyLevel || 5}
+          userName={user?.name || "Guest"}
+          currentPersona={(user?.persona as any) || "STUDENT"}
+        />
       </Suspense>
     </div>
   );

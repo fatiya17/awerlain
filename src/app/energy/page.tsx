@@ -49,9 +49,7 @@ export default function EnergyPage() {
 
             {/* Main Selector */}
             <div className="flex flex-col items-center gap-6 md:gap-8">
-                <div className="w-full" onClick={handleRefresh}>
-                    <EnergySelector />
-                </div>
+                <EnergySelector onChange={fetchRecommendations} />
                 <p className="text-xs text-muted-foreground text-center max-w-xs">
                     Tap an energy level above to update recommendations.
                 </p>

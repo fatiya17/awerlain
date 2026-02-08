@@ -1,8 +1,10 @@
 import { prisma } from "@/lib/db";
-import { CheckCircle2, Circle } from "lucide-react";
+import { CheckCircle2, Circle, Trash2 } from "lucide-react";
+import { deleteTask } from "@/actions/taskActions";
 import { cn } from "@/lib/utils";
 import { TaskStatus } from "@/lib/types";
 import { TaskItem } from "@/components/TaskItem";
+import { DeleteTaskButton } from "@/components/DeleteTaskButton";
 
 export const dynamic = 'force-dynamic';
 
@@ -78,6 +80,11 @@ export default async function TasksPage() {
                                             {task.title}
                                         </span>
                                     </div>
+                                    <DeleteTaskButton
+                                        taskId={task.id}
+                                        taskTitle={task.title}
+                                        className="opacity-0 group-hover:opacity-100"
+                                    />
                                 </div>
                             </div>
                         ))}
