@@ -11,6 +11,9 @@ export interface ExtractedTask {
     title: string;
     description?: string;
     deadline?: string;
+    category?: "DEEP_WORK" | "SHALLOW_WORK" | "CHORE";
+    effortScore?: number;
+    isAmbiguous?: boolean;
 }
 
 /**
