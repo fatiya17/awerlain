@@ -2,9 +2,10 @@
 
 import { useState, useRef } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, SendHorizontal, Brain, Zap, FileText, ChevronDown, ChevronUp, Mic, Trash2 } from "lucide-react";
+import { Loader2, SendHorizontal, Brain, Zap, FileText, ChevronDown, ChevronUp, Mic, Trash2, Camera, Image as ImageIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { processTaskInput } from "@/actions/taskActions";
+import { processTaskInput, createTaskFromStructuredData } from "@/actions/taskActions";
+import { extractTasksFromImage } from "@/actions/extractActions";
 import { cn } from "@/lib/utils";
 
 // Types matching the backend Action
@@ -27,32 +28,68 @@ export function CaptureForm() {
     const [energyLevel, setEnergyLevel] = useState<number | undefined>(undefined); // 1-10
     const [deadline, setDeadline] = useState<string>("");
 
-    // RECORDING STATE
+    // RECORDING & IMAGE STATE
     const [isRecording, setIsRecording] = useState(false);
+    const [selectedFile, setSelectedFile] = useState<File | null>(null);
+    const [imagePreview, setImagePreview] = useState<string | null>(null);
+
+    const fileInputRef = useRef<HTMLInputElement>(null);
     const router = useRouter();
 
+    const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const file = e.target.files?.[0];
+        if (file) {
+            setSelectedFile(file);
+            const reader = new FileReader();
+            reader.onloadend = () => {
+                setImagePreview(reader.result as string);
+            };
+            reader.readAsDataURL(file);
+        }
+    };
+
+    const clearImage = () => {
+        setSelectedFile(null);
+        setImagePreview(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+    };
+
     const handleExtractTasks = async () => {
-        if (!input.trim()) return;
+        if (!input.trim() && !selectedFile) return;
         setIsLoading(true);
 
         try {
-            // Map Duration to Effort Score (Heuristic)
-            let effortScore = 3;
-            if (duration === '5m') effortScore = 1;
-            if (duration === '15m') effortScore = 2;
-            if (duration === '30m') effortScore = 3;
-            if (duration === '60m+') effortScore = 5;
+            // CASE 1: IMAGE INPUT (Vision)
+            if (selectedFile) {
+                const formData = new FormData();
+                formData.append("file", selectedFile);
 
-            // Prepare Overrides
-            const overrides = {
-                category: category || undefined,
-                effortScore: duration ? effortScore : undefined,
-                impact: impact,
-                deadline: deadline ? new Date(deadline) : undefined,
-                energyLevel: energyLevel
-            };
+                const result = await extractTasksFromImage(formData);
+                if (result.success && result.tasks) {
+                    // Create tasks from structured data
+                    await Promise.all(result.tasks.map(task => createTaskFromStructuredData(task)));
+                }
+            }
+            // CASE 2: TEXT INPUT (Gemini Parser)
+            else {
+                // Map Duration to Effort Score (Heuristic)
+                let effortScore = 3;
+                if (duration === '5m') effortScore = 1;
+                if (duration === '15m') effortScore = 2;
+                if (duration === '30m') effortScore = 3;
+                if (duration === '60m+') effortScore = 5;
 
-            await processTaskInput(input, "demo-user", overrides);
+                // Prepare Overrides
+                const overrides = {
+                    category: category || undefined,
+                    effortScore: duration ? effortScore : undefined,
+                    impact: impact,
+                    deadline: deadline ? new Date(deadline) : undefined,
+                    energyLevel: energyLevel
+                };
+
+                await processTaskInput(input, "demo-user", overrides);
+            }
 
             // RESET
             setInput("");
@@ -61,6 +98,7 @@ export function CaptureForm() {
             setImpact('medium');
             setDeadline("");
             setIsExpanded(false);
+            clearImage();
 
             router.push("/");
         } catch (error) {
@@ -86,6 +124,19 @@ export function CaptureForm() {
                     // Dynamic Ring Logic: Active if focused OR expanded
                     (isFocused || isExpanded) ? "ring-2 ring-primary/30 border-primary/30 shadow-md" : "hover:border-primary/20 hover:shadow-md"
                 )}>
+                    {/* IMAGE PREVIEW */}
+                    {imagePreview && (
+                        <div className="relative w-full h-48 bg-muted/50 border-b border-border">
+                            <img src={imagePreview} alt="Preview" className="w-full h-full object-cover opacity-80" />
+                            <button
+                                onClick={clearImage}
+                                className="absolute top-2 right-2 bg-black/50 hover:bg-black/70 text-white p-1.5 rounded-full backdrop-blur-sm transition-all"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+                    )}
+
                     {/* LAYER 1: TEXT INPUT & QUICK TAGS */}
                     <div className="p-6 pb-4">
                         <textarea
@@ -93,7 +144,7 @@ export function CaptureForm() {
                             onChange={(e) => setInput(e.target.value)}
                             onFocus={() => setIsFocused(true)}
                             onBlur={() => setIsFocused(false)}
-                            placeholder="e.g. Write report for client..."
+                            placeholder={selectedFile ? "Add context to this image..." : "e.g. Write report for client..."}
                             className="w-full bg-transparent border-none resize-none text-lg placeholder:text-muted-foreground/50 focus:outline-none min-h-[4rem]"
                             rows={2}
                             autoFocus
@@ -239,6 +290,23 @@ export function CaptureForm() {
                         </Button>
 
                         <div className="flex items-center gap-2">
+                            {/* CAMERA BUTTON */}
+                            <input
+                                type="file"
+                                ref={fileInputRef}
+                                className="hidden"
+                                accept="image/*"
+                                onChange={handleFileSelect}
+                            />
+                            <Button
+                                variant="ghost"
+                                size="icon"
+                                className={cn("h-8 w-8 text-muted-foreground hover:text-foreground hover:bg-muted/50 rounded-full", selectedFile && "text-primary bg-primary/10")}
+                                onClick={() => fileInputRef.current?.click()}
+                            >
+                                <Camera className="w-4 h-4" />
+                            </Button>
+
                             {/* MIC BUTTON */}
                             <Button
                                 variant="ghost"
@@ -253,19 +321,21 @@ export function CaptureForm() {
 
                             <Button
                                 onClick={handleExtractTasks}
-                                disabled={isLoading || !input.trim()}
+                                disabled={isLoading || (!input.trim() && !selectedFile)}
                                 size="sm"
                                 className="rounded-lg px-5 h-9 shadow-sm text-xs font-semibold"
                             >
                                 {isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <SendHorizontal className="h-3.5 w-3.5 mr-2" />}
-                                Create Task
+                                {selectedFile ? "Analyze" : "Create Task"}
                             </Button>
                         </div>
                     </div>
                 </div>
 
                 <div className="text-center">
-                    <p className="text-xs text-muted-foreground/40 font-medium">Press Enter for AI Auto-Fill</p>
+                    <p className="text-xs text-muted-foreground/40 font-medium">
+                        {selectedFile ? "Gemini Vision Active 👁️" : "Press Enter for AI Auto-Fill"}
+                    </p>
                 </div>
             </div>
         </div>
