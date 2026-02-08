@@ -4,27 +4,30 @@ import { prisma } from "@/lib/db";
 import { DecisionEngine } from "@/lib/logic";
 import { Persona } from "@/lib/types";
 import { revalidatePath } from "next/cache";
+import { getSessionUser } from "@/lib/session";
 
-export async function updateUserPersona(userId: string, newPersona: Persona) {
+export async function updateUserPersona(newPersona: Persona) {
     try {
-        // 1. Update User
-        const user = await prisma.user.update({
-            where: { id: userId },
+        // 1. Get Session User
+        const user = await getSessionUser();
+
+        // 2. Update User
+        await prisma.user.update({
+            where: { id: user.id },
             data: { persona: newPersona },
         });
 
-        // 2. Fetch all incomplete tasks
+        // 3. Fetch all incomplete tasks
         const tasks = await prisma.task.findMany({
             where: {
-                userId: userId,
+                userId: user.id,
                 status: { not: "DONE" }
             }
         });
 
-        // 3. Re-score all tasks based on new Persona weights
-        // Ideally this would be a batch job, but for MVP we do it inline.
+        // 4. Re-score all tasks based on new Persona weights
         for (const task of tasks) {
-            const newScore = DecisionEngine.calculateScore(task, user);
+            const newScore = DecisionEngine.calculateScore(task, { ...user, persona: newPersona });
             await prisma.task.update({
                 where: { id: task.id },
                 data: { priorityScore: newScore }
@@ -39,36 +42,26 @@ export async function updateUserPersona(userId: string, newPersona: Persona) {
     }
 }
 
-export async function getUser(userId: string) {
-    if (userId === "demo-user" || userId === "demo") {
-        return await prisma.user.findFirst();
-    }
-    return await prisma.user.findUnique({
-        where: { id: userId }
-    });
+export async function getUser() {
+    return await getSessionUser();
 }
 
 
-export async function updateUserEnergy(userId: string, energyLevel: number) {
+export async function updateUserEnergy(energyLevel: number) {
     try {
-        // MVP Hack: specific string triggers lookup
-        let targetId = userId;
-        if (userId === "demo" || userId === "demo-user-id") {
-            const u = await prisma.user.findFirst();
-            if (u) targetId = u.id;
-        }
+        const user = await getSessionUser();
 
-        const user = await prisma.user.update({
-            where: { id: targetId },
+        await prisma.user.update({
+            where: { id: user.id },
             data: { energyLevel }
         });
 
         const tasks = await prisma.task.findMany({
-            where: { userId: targetId, status: { not: "DONE" } }
+            where: { userId: user.id, status: { not: "DONE" } }
         });
 
         for (const task of tasks) {
-            const newScore = DecisionEngine.calculateScore(task, user);
+            const newScore = DecisionEngine.calculateScore(task, { ...user, energyLevel });
             await prisma.task.update({
                 where: { id: task.id },
                 data: { priorityScore: newScore }
@@ -84,5 +77,37 @@ export async function updateUserEnergy(userId: string, energyLevel: number) {
     } catch (e) {
         console.error("updateUserEnergy failed:", e);
         return { success: false };
+    }
+}
+
+export async function resetUserAccount() {
+    try {
+        const user = await getSessionUser();
+
+        // Delete all related data in order of dependency
+        await prisma.subtask.deleteMany({ where: { task: { userId: user.id } } });
+        await prisma.focusSession.deleteMany({ where: { task: { userId: user.id } } });
+        await prisma.skipLog.deleteMany({ where: { task: { userId: user.id } } });
+        await prisma.executionLog.deleteMany({ where: { task: { userId: user.id } } });
+
+        // Finally delete the tasks
+        await prisma.task.deleteMany({
+            where: { userId: user.id }
+        });
+
+        // Reset User Defaults
+        await prisma.user.update({
+            where: { id: user.id },
+            data: {
+                energyLevel: 5,
+                persona: Persona.STUDENT
+            }
+        });
+
+        revalidatePath("/");
+        return { success: true };
+    } catch (error) {
+        console.error("Failed to reset account:", error);
+        return { success: false, error: "Failed to reset account" };
     }
 }
