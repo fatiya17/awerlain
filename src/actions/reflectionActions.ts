@@ -3,6 +3,7 @@
 import { prisma } from "@/lib/db";
 import { model } from "@/lib/ai";
 import { revalidatePath } from "next/cache";
+import { getSessionUser } from "@/lib/session";
 
 /**
  * Logs when a user starts working on a task
@@ -62,12 +63,9 @@ export async function logTaskComplete(
 /**
  * Gets weekly insights using AI analysis of execution patterns
  */
-/**
- * Gets weekly insights using AI analysis of execution patterns
- */
-export async function getWeeklyInsights(userId: string = "demo-user") {
+export async function getWeeklyInsights() {
     try {
-        const user = await prisma.user.findFirst();
+        const user = await getSessionUser();
         if (!user) return null;
 
         const oneWeekAgo = new Date();
@@ -225,9 +223,9 @@ export async function getWeeklyInsights(userId: string = "demo-user") {
 /**
  * Gets today's completed task count for momentum tracking
  */
-export async function getTodayCompletedCount(userId: string = "demo-user") {
+export async function getTodayCompletedCount() {
     try {
-        const user = await prisma.user.findFirst();
+        const user = await getSessionUser();
         if (!user) return 0;
 
         const today = new Date();
@@ -253,9 +251,9 @@ export async function getTodayCompletedCount(userId: string = "demo-user") {
 /**
  * Gets full momentum stats including focus time and productivity score
  */
-export async function getMomentumStats(userId: string = "demo-user") {
+export async function getMomentumStats() {
     try {
-        const user = await prisma.user.findFirst();
+        const user = await getSessionUser();
         if (!user) return { completedCount: 0, focusMinutes: 0, productivityPercentile: 0 };
 
         const today = new Date();
