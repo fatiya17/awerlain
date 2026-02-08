@@ -1,10 +1,11 @@
 import { FocusCard } from "@/components/FocusCard";
 import { Suspense } from "react";
 import { prisma } from "@/lib/db";
+import { getSessionUser } from "@/lib/session";
 
 async function getUserData() {
-  // MVP: Fetch demo user or first user
-  return await prisma.user.findFirst();
+  // Fetch session-isolated user
+  return await getSessionUser();
 }
 
 export default async function Home() {

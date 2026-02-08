@@ -1,4 +1,5 @@
 import { prisma } from "@/lib/db";
+import { getSessionUser } from "@/lib/session";
 import { CheckCircle2, Circle, Trash2 } from "lucide-react";
 import { deleteTask } from "@/actions/taskActions";
 import { cn } from "@/lib/utils";
@@ -9,11 +10,14 @@ import { DeleteTaskButton } from "@/components/DeleteTaskButton";
 export const dynamic = 'force-dynamic';
 
 async function getTasks() {
+    const user = await getSessionUser();
+
     // Determine 'Today' vs 'Upcoming' vs 'Done'
     const today = new Date();
     today.setHours(23, 59, 59, 999);
 
     const tasks = await prisma.task.findMany({
+        where: { userId: user.id },
         orderBy: { priorityScore: 'desc' },
         include: { subtasks: { orderBy: { title: 'asc' } } }
     });

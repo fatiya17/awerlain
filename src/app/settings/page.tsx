@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import { User, Briefcase, Code2, GraduationCap } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { getUser, updateUserPersona } from "@/actions/userActions";
+import { getUser, updateUserPersona, resetUserAccount } from "@/actions/userActions";
 import { Persona } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/hooks/use-toast";
@@ -34,7 +34,6 @@ export default function SettingsPage() {
     const { toast } = useToast();
     const [currentPersona, setCurrentPersona] = useState<Persona>(Persona.STUDENT);
     const [loading, setLoading] = useState(false);
-    const userId = "demo-user-id"; // In real app, get from auth
 
     useEffect(() => {
         // Mock fetch user for MVP or implementation of getCurrent user logic
@@ -50,12 +49,20 @@ export default function SettingsPage() {
             description: "Your productivity engine has been recalibrated.",
         });
 
-        const demoUser = await getUser("demo-user");
-        const id = demoUser?.id || "demo-id";
+        const demoUser = await getUser();
 
-        await updateUserPersona(id, persona);
+        await updateUserPersona(persona);
         setCurrentPersona(persona);
         setLoading(false);
+    };
+
+    const handleReset = async () => {
+        if (confirm("Are you sure? This will wipe all your tasks and stats!")) {
+            setLoading(true);
+            await resetUserAccount();
+            toast({ title: "Account Reset", description: "You have a fresh start." });
+            window.location.reload();
+        }
     };
 
     return (
@@ -108,7 +115,12 @@ export default function SettingsPage() {
 
             <div className="pt-8 border-t border-border/50">
                 <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider mb-4">Danger Zone</h2>
-                <Button variant="outline" className="w-full text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/10 border-red-200 dark:border-red-900/30">
+                <Button
+                    variant="outline"
+                    onClick={handleReset}
+                    disabled={loading}
+                    className="w-full text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-900/10 border-red-200 dark:border-red-900/30"
+                >
                     Reset All Data
                 </Button>
             </div>
