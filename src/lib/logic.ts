@@ -28,6 +28,7 @@ const PERSONA_WEIGHTS: Record<Persona, ScoringWeights> = {
         effort: 0.4, // Complexity management
         urgency: 0.1,
         energyFit: 0.3, // Deep work requires energy alignment
+
     },
     FREELANCER: {
         deadline: 0.6, // "Client is king"
@@ -36,6 +37,30 @@ const PERSONA_WEIGHTS: Record<Persona, ScoringWeights> = {
         energyFit: 0.0,
     }
 };
+
+export const PERSONA_CONFIGS: Record<Persona, { label: string, description: string, key: Persona }> = {
+    STUDENT: {
+        key: Persona.STUDENT,
+        label: "Student",
+        description: "Optimized for exam prep and deadline-driven tasks."
+    },
+    WORKER: {
+        key: Persona.WORKER,
+        label: "Knowledge Worker",
+        description: "Focus on meetings, communication, and project delivery."
+    },
+    DEVELOPER: {
+        key: Persona.DEVELOPER,
+        label: "Software Developer",
+        description: "Prioritizes flow state and deep work for complex tasks."
+    },
+    FREELANCER: {
+        key: Persona.FREELANCER,
+        label: "Freelancer",
+        description: "Maximized for client deadlines and project flexibility."
+    }
+};
+
 
 export class DecisionEngine {
 
@@ -200,16 +225,18 @@ export class DecisionEngine {
 
         // --- FINAL CALCULATION ---
         // We use weighted sum plus explicit bonuses
+        // --- FINAL CALCULATION ---
+        // Refined Formula: Uses Persona Weights to Shift Priorities
         let totalScore =
-            (urgencyScore * weights.urgency) +
-            (impactScore * 0.4) + // Impact is 40% of decision
-            (strategyScore * 0.3) + // Strategy is 30%
-            stalenessBonus +
-            energyFitScore +
-            categoryBoost +
-            timeBoost +
+            (urgencyScore * weights.deadline) +      // Persona-specific Deadline sensitivity
+            (impactScore * 0.4) +                    // Impact remains a baseline (40%)
+            (strategyScore * 0.2) +                  // Strategy baseline
+            (stalenessBonus * 0.5) +                 // Anti-procrastination
+            (energyFitScore * weights.energyFit) +   // Persona-specific Energy alignment
+            (categoryBoost * 0.2) +                  // Category preference
+            (timeBoost * 0.1) +                      // Time of day optimization
             behaviorScore -
-            effortPenalty -
+            (effortPenalty * weights.effort) -       // Persona-specific Effort aversion
             dependencyPenalty;
 
         // Clamp 0-100
