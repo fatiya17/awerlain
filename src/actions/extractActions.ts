@@ -38,8 +38,29 @@ export async function extractTasksFromImage(formData: FormData) {
 
         const imagePart = await fileToGenerativePart(file);
 
+        const prompt = `
+            Analyze this image. It could be a handwritten note, a screenshot of a chat/email, or a schedule/calendar.
+
+            DETECT CONTEXT:
+            1. If it's a **Schedule/Calendar**: Extract events as tasks. Set 'deadline' to the specific time mentioned.
+            2. If it's a **Chat/Email/Text**: Extract actionable "To-Do" items. Ignore pleasantries.
+            3. If it's **Handwritten**: Decipher the tasks.
+
+            OUTPUT JSON ARRAY STRICTLY:
+            [
+              {
+                "title": "Task Name",
+                "description": "Brief details",
+                "deadline": "ISO String or null",
+                "category": "DEEP_WORK" | "SHALLOW_WORK" | "CHORE",
+                "effortScore": 1-5 (1=Easy, 5=Hard),
+                "isAmbiguous": boolean (true if handwriting is hard to read or task is vague)
+              }
+            ]
+        `;
+
         const result = await model.generateContent([
-            COMMON_PROMPT,
+            prompt,
             imagePart
         ]);
 
