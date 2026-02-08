@@ -5,7 +5,7 @@ import Image from "next/image";
 import { updateUserEnergy } from "@/actions/userActions";
 import { cn } from "@/lib/utils";
 
-export function EnergySelector({ compact = false, initialEnergy = 5 }: { compact?: boolean, initialEnergy?: number }) {
+export function EnergySelector({ compact = false, initialEnergy = 5, onChange }: { compact?: boolean, initialEnergy?: number, onChange?: (level: number) => void }) {
     const [energy, setEnergy] = useState(initialEnergy);
     const [loading, setLoading] = useState(false);
     const [feedback, setFeedback] = useState("");
@@ -23,6 +23,8 @@ export function EnergySelector({ compact = false, initialEnergy = 5 }: { compact
         // Min wait time for UI perception (800ms)
         const minWait = new Promise(resolve => setTimeout(resolve, 830));
         await Promise.all([updateUserEnergy("demo", level), minWait]);
+
+        if (onChange) onChange(level);
 
         setLoading(false);
     };
