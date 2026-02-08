@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { DecisionEngine } from "@/lib/logic";
 import { revalidatePath } from "next/cache";
 import { TaskStatus, Persona } from "@/lib/types";
+import { getSessionUser } from "@/lib/session";
 
 
 // Interface for manual overrides from the UI
@@ -18,7 +19,7 @@ interface TaskOverrides {
     energyLevel?: number; // 1-10
 }
 
-export async function processTaskInput(input: string, userId: string = "demo-user", overrides?: TaskOverrides) {
+export async function processTaskInput(input: string, overrides?: TaskOverrides) {
     if (!input) return { success: false, error: "Input is empty" };
 
     try {
@@ -55,18 +56,8 @@ export async function processTaskInput(input: string, userId: string = "demo-use
         // Attempt DB save
         let savedTask = null;
         try {
-            // 2. Mock User for MVP (Should be fetched from auth context)
-            let user = await prisma.user.findFirst();
-            if (!user) {
-                user = await prisma.user.create({
-                    data: {
-                        email: "demo@awerlain.app",
-                        name: "Demo User",
-                        persona: Persona.STUDENT,
-                        energyLevel: 8
-                    }
-                });
-            }
+            // 2. Get Session User
+            const user = await getSessionUser();
 
             // 3. Create provisional Task object with OVERRIDES applied
             const mergedCategory = overrides?.category || taskData.category || "SHALLOW_WORK";
@@ -128,7 +119,7 @@ export async function processTaskInput(input: string, userId: string = "demo-use
         // Silent Failover: Use raw input if AI fails (Rate Limit / Quota)
         if (input.length > 0) {
             try {
-                const user = await prisma.user.findFirst();
+                const user = await getSessionUser();
                 if (user) {
                     // Calculate Priority for Fallback
                     const fallbackCategory = (overrides?.category || "SHALLOW_WORK") as any;
@@ -181,8 +172,8 @@ export async function processTaskInput(input: string, userId: string = "demo-use
     }
 }
 
-export async function getTopTask(userId: string = "demo-user") {
-    const user = await prisma.user.findFirst();
+export async function getTopTask() {
+    const user = await getSessionUser();
     if (!user) return null;
 
     const topTask = await prisma.task.findFirst({
@@ -279,7 +270,7 @@ export async function generateBreakdown(input: string) {
 
 export async function createTaskFromBreakdown(title: string, steps: string[]) {
     try {
-        const user = await prisma.user.findFirst();
+        const user = await getSessionUser();
         if (!user) throw new Error("No user found");
 
         await prisma.task.create({
@@ -305,7 +296,7 @@ export async function createTaskFromBreakdown(title: string, steps: string[]) {
 
 export async function getRecentDrafts() {
     try {
-        const user = await prisma.user.findFirst();
+        const user = await getSessionUser();
         if (!user) return [];
 
         const drafts = await prisma.task.findMany({
@@ -327,7 +318,7 @@ export async function getRecentDrafts() {
 
 export async function getRecommendedTasks() {
     try {
-        const user = await prisma.user.findFirst();
+        const user = await getSessionUser();
         if (!user) return { energyLevel: 5, tasks: [] };
 
         const energyLevel = user.energyLevel;
@@ -452,7 +443,7 @@ export async function generateAtomicSteps(taskId: string, taskTitle: string) {
 export async function startFocusSession(taskId: string) {
     try {
         // Capture Energy State
-        const user = await prisma.user.findFirst();
+        const user = await getSessionUser();
         const currentEnergy = user?.energyLevel || 5;
 
         // Create UserDailyState if not exists for today? (Optional enhancement)
@@ -480,7 +471,7 @@ export async function endFocusSession(sessionId: string, isCompleted: boolean) {
         const duration = Math.round((endTime.getTime() - session.startTime.getTime()) / 1000);
 
         // Capture Post-Energy
-        const user = await prisma.user.findFirst();
+        const user = await getSessionUser();
         const finalEnergy = user?.energyLevel || 5;
 
         await prisma.focusSession.update({
@@ -497,7 +488,7 @@ export async function endFocusSession(sessionId: string, isCompleted: boolean) {
         // Update User Score if completed
         if (isCompleted) {
             // Primitive Gamification: +10 per session
-            const user = await prisma.user.findFirst();
+            const user = await getSessionUser();
             if (user) {
                 await prisma.user.update({
                     where: { id: user.id },
@@ -642,7 +633,7 @@ export async function updateSubtaskTitle(subtaskId: string, title: string) {
 
 export async function createTaskFromStructuredData(taskData: any) {
     try {
-        let user = await prisma.user.findFirst();
+        let user = await getSessionUser();
         if (!user) {
             // Create default user if not exists
             user = await prisma.user.create({
