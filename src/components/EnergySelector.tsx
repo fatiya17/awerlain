@@ -22,7 +22,7 @@ export function EnergySelector({ compact = false, initialEnergy = 5, onChange }:
 
         // Min wait time for UI perception (800ms)
         const minWait = new Promise(resolve => setTimeout(resolve, 830));
-        await Promise.all([updateUserEnergy("demo", level), minWait]);
+        await Promise.all([updateUserEnergy(level), minWait]);
 
         if (onChange) onChange(level);
 

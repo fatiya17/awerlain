@@ -21,7 +21,7 @@ export function EnergyPicker({ currentEnergy, onEnergyChange, compact = false }:
         if (onEnergyChange) onEnergyChange(level);
 
         try {
-            await updateUserEnergy("demo", level);
+            await updateUserEnergy(level);
         } catch (e) {
             console.error("Failed to set energy");
         } finally {
