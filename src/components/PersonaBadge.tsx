@@ -2,14 +2,15 @@
 import { Persona } from "@/lib/types";
 import { PERSONA_CONFIGS } from "@/lib/logic";
 import { cn } from "@/lib/utils";
-import { Badge } from "@/components/ui/badge";
+// UI Components
+import { Badge } from "./ui/badge";
 import { Settings2 } from "lucide-react";
 import {
     DropdownMenu,
     DropdownMenuContent,
     DropdownMenuItem,
     DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
+} from "./ui/dropdown-menu";
 import { updateUserPersona } from "@/actions/userActions";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/hooks/use-toast";
@@ -29,7 +30,7 @@ export function PersonaBadge({ currentPersona }: { currentPersona: Persona }) {
             description: "Re-ranking your tasks based on this identity...",
         });
 
-        await updateUserPersona("demo-user", persona);
+        await updateUserPersona(persona);
         router.refresh(); // Refresh to update logic/UI
     };
 
