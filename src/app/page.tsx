@@ -3,6 +3,8 @@ import { Suspense } from "react";
 import { prisma } from "@/lib/db";
 import { getSessionUser } from "@/lib/session";
 
+export const dynamic = 'force-dynamic';
+
 async function getUserData() {
   // Fetch session-isolated user
   return await getSessionUser();
