@@ -639,3 +639,133 @@ export async function updateSubtaskTitle(subtaskId: string, title: string) {
         return { success: false, error: "Failed to update subtask" };
     }
 }
+
+export async function createTaskFromStructuredData(taskData: any) {
+    try {
+        let user = await prisma.user.findFirst();
+        if (!user) {
+            // Create default user if not exists
+            user = await prisma.user.create({
+                data: {
+                    email: "demo@awerlain.app",
+                    name: "Demo User",
+                    persona: Persona.STUDENT,
+                    energyLevel: 8
+                }
+            });
+        }
+
+        const mergedCategory = taskData.category || "SHALLOW_WORK";
+        const mergedEffort = taskData.effortScore || 3;
+        const mergedDeadline = taskData.deadline ? new Date(taskData.deadline) : null;
+
+        // Energy Cost Logic
+        const mergedEnergy = mergedEffort * 2;
+
+        const tempTask: any = {
+            title: taskData.title,
+            description: taskData.description,
+            effortScore: mergedEffort,
+            deadline: mergedDeadline,
+            status: "TODO",
+            category: mergedCategory
+        };
+
+        const priorityScore = DecisionEngine.calculateScore(tempTask, user);
+
+        const savedTask = await prisma.task.create({
+            data: {
+                title: taskData.title,
+                description: taskData.description,
+                effortScore: mergedEffort,
+                deadline: mergedDeadline,
+                category: mergedCategory,
+                priorityScore: priorityScore,
+                userId: user.id,
+                energyCost: mergedEnergy,
+            }
+        });
+
+        // CONTEXT-AWARE BREAKDOWN
+        // If task is High Effort or Ambiguous, auto-generate atomic steps to save user mental load.
+        if (mergedEffort >= 4 || taskData.isAmbiguous) {
+            try {
+                // We fire and forget this to keep UI snappy, or await it? 
+                // Better to await to ensure data consistency for "View Task"
+                await generateAtomicSteps(savedTask.id, savedTask.title);
+            } catch (e) {
+                console.warn("Auto-breakdown failed", e);
+            }
+        }
+
+        try {
+            revalidatePath("/");
+        } catch (e) {
+            console.warn("Revalidate failed (script context likely)", e);
+        }
+        return { success: true, task: savedTask };
+    } catch (error) {
+        console.error("Failed to create structured task:", error);
+        return { success: false, error: "Failed to create task" };
+    }
+}
+
+export async function getAiIntervention(taskId: string, reason: string) {
+    try {
+        const task = await prisma.task.findUnique({ where: { id: taskId } });
+        if (!task) return { success: false, error: "Task not found" };
+
+        const prompt = `
+            You are a behavioral scientist coaching a user who is stuck.
+            Task: "${task.title}"
+            Stuck Reason: "${reason}"
+            
+            Provide a single "Micro-Intervention" to help them get started.
+            Rules:
+            1. Empathetic but actionable.
+            2. Very short (max 2 sentences).
+            3. Lower the bar significantly (e.g., "Just open the document").
+            4. If reason is "Low Energy", suggested a rest or a very easy step.
+            
+            Return JSON: { "intervention": string, "suggestedAction": "RESUME" | "BREAK" }
+        `;
+
+        const result = await model.generateContent(prompt);
+        const text = result.response.text().replace(/```json|```/g, "").trim();
+        const data = JSON.parse(text);
+
+        return { success: true, intervention: data.intervention, suggestedAction: data.suggestedAction };
+
+    } catch (error) {
+        console.error("AI Intervention failed:", error);
+        return {
+            success: true,
+            intervention: "Take a deep breath. Just do 2 minutes, then you can quit.",
+            suggestedAction: "RESUME"
+        };
+    }
+}
+
+export async function deleteTask(taskId: string) {
+    try {
+        // 1. Delete associated subtasks and focus sessions (Prisma should handle via cascade if configured, but let's be safe)
+        // If not cascade, manually delete. Assuming standard setup.
+        await prisma.subtask.deleteMany({ where: { taskId } });
+        await prisma.focusSession.deleteMany({ where: { taskId } });
+
+        // 2. Delete the task
+        await prisma.task.delete({
+            where: { id: taskId }
+        });
+
+        // 3. Revalidate
+        revalidatePath("/tasks");
+        revalidatePath("/");
+
+        return { success: true };
+    } catch (error) {
+        console.error("Failed to delete task:", error);
+        return { success: false, error: "Failed to delete task" };
+    }
+}
+
