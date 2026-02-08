@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { X, AlertCircle, BatteryWarning, HelpCircle, Layers, CalendarClock, Ban, ArrowRight } from "lucide-react";
+import { X, AlertCircle, BatteryWarning, HelpCircle, Layers, CalendarClock, Ban, ArrowRight, Sparkles, Loader2, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
+import { getAiIntervention } from "@/actions/taskActions";
 
 interface SkipControllerProps {
     isOpen: boolean;
+    taskId: string;
     onClose: () => void;
     onConfirm: (reason: string) => void;
 }
@@ -21,46 +23,88 @@ const REASONS = [
     { id: "BLOCKED", label: "Blocked by external dependency", icon: Ban, color: "text-red-600" },
 ];
 
-const QUOTES: Record<string, string> = {
-    TOO_BIG: "The only way to eat an elephant is one bite at a time. 🐘",
-    NOT_CLEAR: "Clarity comes from action. Take a tiny step. 💧",
-    NEED_INFO: "Gathering intel is part of the mission. 🕵️‍♂️",
-    WRONG_CONTEXT: "Timing is everything. Catch you later. ⏳",
-    LOW_ENERGY: "Listen to your body. Rest is productive too. 🌿",
-    WRONG_PRIORITY: "Focus means saying no. Good call. 🎯",
-    BLOCKED: "Patience is a weapon. We'll wait. 🛡️",
-};
-
-export function SkipController({ isOpen, onClose, onConfirm }: SkipControllerProps) {
+export function SkipController({ isOpen, taskId, onClose, onConfirm }: SkipControllerProps) {
     const [selected, setSelected] = useState<string | null>(null);
-    const [feedback, setFeedback] = useState<string | null>(null);
+    const [isLoading, setIsLoading] = useState(false);
+    const [intervention, setIntervention] = useState<{ text: string, action: string } | null>(null);
 
     if (!isOpen) return null;
 
-    const handleConfirm = () => {
-        if (selected) {
-            const quote = QUOTES[selected] || "Onwards. 🚀";
-            setFeedback(quote);
+    const handleGetHelp = async () => {
+        if (!selected) return;
+        setIsLoading(true);
 
-            // Show feedback for 4s before confirming
-            setTimeout(() => {
+        try {
+            const reasonLabel = REASONS.find(r => r.id === selected)?.label || selected;
+            const result = await getAiIntervention(taskId, reasonLabel);
+
+            if (result.success && result.intervention) {
+                setIntervention({
+                    text: result.intervention,
+                    action: result.suggestedAction
+                });
+            } else {
+                // Fallback
                 onConfirm(selected);
-                setFeedback(null);
-                setSelected(null);
-            }, 4000);
+            }
+        } catch (error) {
+            onConfirm(selected);
+        } finally {
+            setIsLoading(false);
         }
     };
 
-    if (feedback) {
+    if (isLoading) {
+        return (
+            <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/90 backdrop-blur-md p-6">
+                <div className="flex flex-col items-center gap-4 animate-in zoom-in-95 duration-500">
+                    <div className="relative">
+                        <div className="absolute inset-0 bg-primary/20 blur-xl rounded-full animate-pulse" />
+                        <Sparkles className="w-12 h-12 text-primary animate-spin-slow" />
+                    </div>
+                    <p className="text-lg font-medium text-foreground">Consulting your AI Coach...</p>
+                </div>
+            </div>
+        );
+    }
+
+    if (intervention) {
         return (
             <div className="fixed inset-0 z-[60] flex items-center justify-center bg-background/90 backdrop-blur-md p-6 animate-in fade-in duration-300">
-                <div className="max-w-md text-center space-y-4 animate-in zoom-in-95 slide-in-from-bottom-4 duration-500">
-                    <p className="text-2xl md:text-3xl font-medium text-foreground leading-relaxed">
-                        "{feedback}"
-                    </p>
-                    <p className="text-sm text-muted-foreground uppercase tracking-widest pt-4">
-                        Refocusing...
-                    </p>
+                <div className="max-w-md w-full bg-card border border-primary/20 shadow-2xl rounded-3xl p-6 md:p-8 space-y-6 animate-in slide-in-from-bottom-8 duration-500 relative overflow-hidden">
+                    {/* Background decoration */}
+                    <div className="absolute top-0 right-0 w-32 h-32 bg-primary/5 rounded-full blur-3xl -mr-10 -mt-10" />
+
+                    <div className="flex items-center gap-3 text-primary">
+                        <Sparkles className="w-6 h-6" />
+                        <h3 className="text-lg font-bold uppercase tracking-wider">Micro-Intervention</h3>
+                    </div>
+
+                    <div className="py-2">
+                        <p className="text-2xl md:text-3xl font-medium text-foreground leading-relaxed font-serif italic">
+                            "{intervention.text}"
+                        </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-3 pt-4">
+                        <Button
+                            size="lg"
+                            className="w-full text-lg h-14 rounded-xl shadow-lg shadow-primary/20"
+                            onClick={onClose} // Resume = Close modal
+                        >
+                            <Play className="w-5 h-5 mr-2" />
+                            Okay, I'll try this
+                        </Button>
+
+                        <Button
+                            variant="ghost"
+                            size="lg"
+                            className="w-full text-muted-foreground hover:text-destructive hover:bg-destructive/10 h-12"
+                            onClick={() => onConfirm(selected!)}
+                        >
+                            No, I really need to skip
+                        </Button>
+                    </div>
                 </div>
             </div>
         );
@@ -71,13 +115,13 @@ export function SkipController({ isOpen, onClose, onConfirm }: SkipControllerPro
             <div className="bg-card w-full max-w-md rounded-3xl border border-border shadow-2xl overflow-hidden animate-in zoom-in-95 duration-200">
                 <div className="p-6 space-y-6">
                     <div className="space-y-2 text-center">
-                        <h2 className="text-xl font-bold tracking-tight">Why are you skipping?</h2>
+                        <h2 className="text-xl font-bold tracking-tight">Stuck? Let's fix it.</h2>
                         <p className="text-sm text-muted-foreground">
-                            Honest feedback helps optimize your future flow.
+                            Tell me what's blocking you.
                         </p>
                     </div>
 
-                    <div className="grid grid-cols-1 gap-2">
+                    <div className="grid grid-cols-1 gap-2 max-h-[60vh] overflow-y-auto">
                         {REASONS.map((reason) => {
                             const Icon = reason.icon;
                             const isSelected = selected === reason.id;
@@ -111,9 +155,9 @@ export function SkipController({ isOpen, onClose, onConfirm }: SkipControllerPro
                         <Button
                             className="flex-1"
                             disabled={!selected}
-                            onClick={handleConfirm}
+                            onClick={handleGetHelp}
                         >
-                            Confirm Skip
+                            {selected === "LOW_ENERGY" ? "Confirm Skip" : "Get Help 🧠"}
                         </Button>
                     </div>
                 </div>
