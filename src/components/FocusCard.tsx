@@ -14,8 +14,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/comp
 import { PriorityBadge } from "@/components/PriorityBadge";
 import { ExecutionMode } from "@/components/ExecutionMode"; // Layer 6 Integration
 import { SkipController } from "@/components/SkipController";
-import { getTopTask, completeTask, getRecentDrafts, getTask, toggleSubtask, logSkip } from "@/actions/taskActions";
+import { startFocusSession, endFocusSession, getTopTask, completeTask, getRecentDrafts, getTask, toggleSubtask, logSkip } from "@/actions/taskActions";
 import { getTodayCompletedCount } from "@/actions/reflectionActions";
+import { PersonaBadge } from "@/components/PersonaBadge";
+import { Persona } from "@/lib/types";
 
 // Definisi tipe lokal agar tidak perlu import @prisma/client di komponen client
 interface Task {
@@ -32,7 +34,7 @@ interface Task {
     isBrokenDown?: boolean; // Layer 3
 }
 
-export function FocusCard({ initialEnergy = 5, userName = "User" }: { initialEnergy?: number, userName?: string }) {
+export function FocusCard({ initialEnergy = 5, userName = "User", currentPersona = Persona.STUDENT }: { initialEnergy?: number, userName?: string, currentPersona?: Persona }) {
     const router = useRouter();
     const searchParams = useSearchParams();
     const taskIdParam = searchParams.get("taskId");
@@ -54,6 +56,8 @@ export function FocusCard({ initialEnergy = 5, userName = "User" }: { initialEne
     const [showSkipModal, setShowSkipModal] = useState(false);
     const [pendingTask, setPendingTask] = useState<Task | null>(null);
 
+    const [sessionId, setSessionId] = useState<string | null>(null);
+
     useEffect(() => {
         loadTopTask();
         loadCompletedCount();
@@ -63,6 +67,28 @@ export function FocusCard({ initialEnergy = 5, userName = "User" }: { initialEne
             setIsFocusMode(true);
         }
     }, [taskIdParam, focusParam]); // Reload if URL changes
+
+    // Session Tracking Logic
+    useEffect(() => {
+        let active = true;
+        if (isFocusMode && task && !sessionId && !loading) {
+            const start = async () => {
+                const res = await startFocusSession(task.id);
+                if (active && res.success && res.sessionId) {
+                    setSessionId(res.sessionId);
+                }
+            };
+            start();
+        }
+        return () => { active = false; };
+    }, [isFocusMode, task, sessionId, loading]);
+
+    const stopTracking = async (completed: boolean) => {
+        if (sessionId) {
+            await endFocusSession(sessionId, completed);
+            setSessionId(null);
+        }
+    };
 
     const handleStartFocus = (targetTask: Task | null) => {
         const taskToCheck = targetTask || task;
@@ -151,6 +177,7 @@ export function FocusCard({ initialEnergy = 5, userName = "User" }: { initialEne
     const handleComplete = async () => {
         setComplete(true);
         if (task) {
+            await stopTracking(true); // End Session (Completed)
             await completeTask(task.id);
             setTimeout(() => {
                 setComplete(false);
@@ -158,6 +185,7 @@ export function FocusCard({ initialEnergy = 5, userName = "User" }: { initialEne
                     router.push("/tasks");
                 } else {
                     setTask(null);
+                    setSessionId(null); // Reset session state clearly
                     loadTopTask(); // Load task berikutnya
                     loadCompletedCount(); // Update momentum
                 }
@@ -167,8 +195,10 @@ export function FocusCard({ initialEnergy = 5, userName = "User" }: { initialEne
 
     const handleSkip = async (reason: string) => {
         if (task) {
+            await stopTracking(false); // End Session (Skipped)
             await logSkip(task.id, null, reason);
             setTask(null);
+            setSessionId(null);
             setIsFocusMode(false);
             setLoading(true);
 
@@ -268,8 +298,10 @@ export function FocusCard({ initialEnergy = 5, userName = "User" }: { initialEne
 
                 {/* Header Greeting & Energy Picker */}
                 <div className="flex justify-between items-center mb-6">
-                    <div>
-                        <h2 className="text-xl font-bold text-foreground tracking-tight">Adaptive Productivity</h2>
+                    <div className="flex flex-col">
+                        <div className="flex items-center gap-3">
+                            <h2 className="text-xl font-bold text-foreground tracking-tight">Adaptive Productivity</h2>
+                        </div>
                         <p className="text-xs text-muted-foreground">Focus on what matters</p>
                     </div>
                     {/* Energy Picker (Top Right) */}
@@ -405,6 +437,12 @@ export function FocusCard({ initialEnergy = 5, userName = "User" }: { initialEne
                         </Link>
                     </div>
                 </div>
+
+                {/* Persona Mode at the bottom */}
+                <div className="mt-8 pt-8 border-t border-border/10 flex flex-col items-center gap-3">
+                    <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest opacity-60">System Mode</p>
+                    <PersonaBadge currentPersona={currentPersona} />
+                </div>
             </div>
         );
     }
@@ -441,8 +479,11 @@ export function FocusCard({ initialEnergy = 5, userName = "User" }: { initialEne
 
                     {/* Exit Focus Mode Button */}
                     <button
-                        onClick={() => setIsFocusMode(false)}
-                        className="absolute top-0 left-1/2 -translate-x-1/2 z-50 p-2 rounded-full bg-secondary/50 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors"
+                        onClick={() => {
+                            stopTracking(false);
+                            setIsFocusMode(false);
+                        }}
+                        className="absolute top-0 left-1/2 -translate-x-1/2 z-50 p-2 rounded-full bg-secondary/50 text-muted-foreground hover:bg-secondary hover:text-foreground transition-colors mb-4"
                         title="Back to Dashboard"
                     >
                         <ArrowRight className="w-4 h-4 rotate-180" />
@@ -453,7 +494,7 @@ export function FocusCard({ initialEnergy = 5, userName = "User" }: { initialEne
                     </div>
                 </div>
 
-                <div className="text-center space-y-3 mt-5">
+                <div className="text-center space-y-3 mt-12">
                     <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-secondary text-secondary-foreground border border-border/50">
                         <SquarePen className="w-3 h-3 mr-1 text-yellow-500" />
                         Focus Recommendation
@@ -605,6 +646,7 @@ export function FocusCard({ initialEnergy = 5, userName = "User" }: { initialEne
 
             <SkipController
                 isOpen={showSkipModal}
+                taskId={task.id}
                 onClose={() => setShowSkipModal(false)}
                 onConfirm={(reason) => {
                     handleSkip(reason);
@@ -612,6 +654,10 @@ export function FocusCard({ initialEnergy = 5, userName = "User" }: { initialEne
                 }}
             />
 
+            <div className="mt-8 pt-8 border-t border-border/10 flex flex-col items-center gap-3 opacity-60 hover:opacity-100 transition-opacity">
+                <p className="text-[10px] font-bold text-muted-foreground uppercase tracking-widest">Active Mode</p>
+                <PersonaBadge currentPersona={currentPersona} />
+            </div>
         </div>
     );
 }
