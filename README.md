@@ -1,4 +1,4 @@
-# 🧠 Awerlain: Execution Intelligence System
+# ⏱️ Awerlain: Execution Intelligence System
 
 > **"To-Do Lists create noise. Awerlain creates focus."**
 
