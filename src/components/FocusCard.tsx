@@ -354,8 +354,10 @@ export function FocusCard({ initialEnergy = 5, userName = "User", currentPersona
                 {/* 2. RECENT ACTIVITY (Horizontal Scroll) */}
                 <div className="mb-8">
                     <div className="flex items-center justify-between mb-3 px-1">
-                        <h3 className="text-sm font-semibold text-foreground">Recent Drafts</h3>
-                        <ArrowRight className="w-4 h-4 text-muted-foreground opacity-50" />
+                        <Link href="/tasks" className="flex items-center justify-between w-full group cursor-pointer">
+                            <h3 className="text-sm font-semibold text-foreground group-hover:text-primary transition-colors">Recent Drafts</h3>
+                            <ArrowRight className="w-4 h-4 text-muted-foreground opacity-50 group-hover:opacity-100 group-hover:text-primary transition-all" />
+                        </Link>
                     </div>
                     <div className="grid grid-cols-3 md:grid-cols-6 gap-3 w-full">
                         {/* Real Drafts */}
