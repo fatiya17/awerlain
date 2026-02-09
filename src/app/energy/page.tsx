@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { EnergySelector } from "@/components/EnergySelector";
 import { Battery, Sun, Moon, Sunrise, Zap, ArrowRight, CheckCircle2 } from "lucide-react";
 import { getRecommendedTasks, completeTask } from "@/actions/taskActions";
@@ -8,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 export default function EnergyPage() {
+    const router = useRouter();
     const [recommendations, setRecommendations] = useState<any[]>([]);
     const [currentEnergy, setCurrentEnergy] = useState(5);
     const [isLoading, setIsLoading] = useState(true);
@@ -98,7 +100,12 @@ export default function EnergyPage() {
                                         )}
                                     </div>
                                 </div>
-                                <Button size="sm" variant="ghost" className="opacity-0 group-hover:opacity-100 transition-opacity">
+                                <Button
+                                    size="sm"
+                                    variant="ghost"
+                                    className="opacity-0 group-hover:opacity-100 transition-opacity"
+                                    onClick={() => router.push(`/?taskId=${task.id}&focus=true`)}
+                                >
                                     Start <ArrowRight className="ml-1 h-3 w-3" />
                                 </Button>
                             </div >
