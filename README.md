@@ -4,7 +4,7 @@
 
 ![Awerlain Banner](public/preview.png) **Awerlain** is not just another task manager. It is an **Execution Intelligence System** powered by Gemini 3, designed to bridge the gap between "Intention" and "Action." Built specifically for the **Google DeepMind Gemini 3 Hackathon**.
 
-[![Built with Gemini](https://img.shields.io/badge/AI-Gemini%202.0%20Flash-blue?style=for-the-badge&logo=google-gemini)](https://deepmind.google/technologies/gemini/)
+[![Built with Gemini](https://img.shields.io/badge/AI-Gemini%203.0%20Pro-blue?style=for-the-badge&logo=google-gemini)](https://deepmind.google/technologies/gemini/)
 [![Next.js](https://img.shields.io/badge/Framework-Next.js%2014-black?style=for-the-badge&logo=next.js)](https://nextjs.org/)
 [![Prisma](https://img.shields.io/badge/Database-Prisma%20ORM-3982CE?style=for-the-badge&logo=prisma)](https://www.prisma.io/)
 
