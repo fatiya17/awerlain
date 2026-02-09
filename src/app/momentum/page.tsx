@@ -1,8 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MomentumTracker } from "@/components/MomentumTracker";
-import { Timer, Zap, Trophy, ArrowRight, Loader2 } from "lucide-react";
+import { Timer, Zap, Trophy, ArrowRight, Loader2, Flame } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { getMomentumStats } from "@/actions/reflectionActions";
 import { getTopTask } from "@/actions/taskActions";
@@ -75,12 +74,7 @@ export default function MomentumPage() {
             <div className="bg-card border border-border/50 rounded-[2rem] p-8 flex flex-row items-center justify-center gap-10 shadow-sm relative overflow-hidden group hover:shadow-md transition-all duration-500">
                 <div className="absolute top-0 inset-x-0 h-px bg-gradient-to-r from-transparent via-primary/20 to-transparent opacity-50" />
 
-                {/* Visual Ring */}
-                <div className="p-1 rounded-full border-2 border-primary/10 shadow-[0_0_15px_rgba(0,0,0,0.05)]">
-                    <div className="p-4 rounded-full bg-secondary/30 backdrop-blur-sm">
-                        <MomentumTracker completedCount={stats.completedCount} />
-                    </div>
-                </div>
+                <Flame className="h-16 w-16 text-orange-500 fill-orange-500/20 animate-pulse" />
 
                 <div className="text-left space-y-2">
                     <h2 className="text-6xl font-bold text-foreground tracking-tighter">
