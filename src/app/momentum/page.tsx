@@ -106,22 +106,20 @@ export default function MomentumPage() {
                 </div>
             </div>
 
-            {/* Action Area - Better Sticky Positioning & Blur */}
-            <div className="fixed bottom-0 inset-x-0 p-6 pb-8 bg-gradient-to-t from-background via-background/90 to-transparent z-10 backdrop-blur-[2px]">
-                <div className="max-w-2xl mx-auto">
-                    <Button
-                        size="lg"
-                        onClick={handleStartSprint}
-                        disabled={startingSprint}
-                        className="w-full rounded-2xl h-14 text-base font-semibold bg-primary text-primary-foreground shadow-xl shadow-primary/20 hover:scale-[1.01] hover:shadow-2xl transition-all active:scale-[0.99] ring-offset-background disabled:opacity-70"
-                    >
-                        {startingSprint ? (
-                            <>Starting Sprint <Loader2 className="ml-2 h-4 w-4 animate-spin" /></>
-                        ) : (
-                            <>Start 2-Minute Sprint <ArrowRight className="ml-2 h-4 w-4 opacity-70" /></>
-                        )}
-                    </Button>
-                </div>
+            {/* Action Area - Flow Positioning */}
+            <div className="mt-8 w-full">
+                <Button
+                    size="lg"
+                    onClick={handleStartSprint}
+                    disabled={startingSprint}
+                    className="w-full rounded-2xl h-14 text-base font-semibold bg-primary text-primary-foreground shadow-xl shadow-primary/20 hover:scale-[1.01] hover:shadow-2xl transition-all active:scale-[0.99] ring-offset-background disabled:opacity-70"
+                >
+                    {startingSprint ? (
+                        <>Starting Sprint <Loader2 className="ml-2 h-4 w-4 animate-spin" /></>
+                    ) : (
+                        <>Start 2-Minute Sprint <ArrowRight className="ml-2 h-4 w-4 opacity-70" /></>
+                    )}
+                </Button>
             </div>
 
         </div>
