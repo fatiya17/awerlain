@@ -278,7 +278,7 @@ export function CaptureForm() {
                     )}
 
                     {/* FOOTER ACTIONS - REFINED LAYOUT */}
-                    <div className="px-4 py-3 bg-muted/20 border-t border-border flex justify-between items-center gap-4">
+                    <div className="px-4 py-3 bg-muted/20 border-t border-border flex justify-between items-center gap-2">
                         <Button
                             variant="ghost"
                             size="sm"
@@ -286,7 +286,8 @@ export function CaptureForm() {
                             className="text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/50 gap-1.5 h-8 px-2"
                         >
                             {isExpanded ? <ChevronUp className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
-                            {isExpanded ? "Less Options" : "More Options"}
+                            <span className="hidden sm:inline">{isExpanded ? "Less Options" : "More Options"}</span>
+                            <span className="sm:hidden">Options</span>
                         </Button>
 
                         <div className="flex items-center gap-2">
@@ -323,10 +324,10 @@ export function CaptureForm() {
                                 onClick={handleExtractTasks}
                                 disabled={isLoading || (!input.trim() && !selectedFile)}
                                 size="sm"
-                                className="rounded-lg px-5 h-9 shadow-sm text-xs font-semibold"
+                                className="rounded-lg px-3 md:px-5 h-9 shadow-sm text-xs font-semibold"
                             >
-                                {isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <SendHorizontal className="h-3.5 w-3.5 mr-2" />}
-                                {selectedFile ? "Analyze" : "Create Task"}
+                                {isLoading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <SendHorizontal className="h-3.5 w-3.5 md:mr-2" />}
+                                <span className="hidden md:inline">{selectedFile ? "Analyze" : "Create Task"}</span>
                             </Button>
                         </div>
                     </div>
